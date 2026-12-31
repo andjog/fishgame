@@ -3536,16 +3536,17 @@
 
   function drawFishEntity(spriteId, x, y, size, facing, animFrame, paletteOverride = null, flashWhite = false) {
     const frames = FISH_SPRITES[spriteId] || FISH_SPRITES.herring;
-    const grid = frames[animFrame % frames.length];
+    const frameIdx = ((Math.floor(animFrame || 0) % frames.length) + frames.length) % frames.length;
+    const grid = frames[frameIdx];
     let spriteCanvas;
     if (flashWhite) {
       const whiteMap = {};
       Object.keys(SPRITE_COLORS).forEach(k => {
         if (k !== '.') whiteMap[k] = PALETTE.WHITE;
       });
-      spriteCanvas = getSpriteCanvas(`${spriteId}_flash_${animFrame}`, grid, whiteMap);
+      spriteCanvas = getSpriteCanvas(`${spriteId}_flash_${frameIdx}`, grid, whiteMap);
     } else {
-      spriteCanvas = getSpriteCanvas(`${spriteId}_${animFrame}`, grid, paletteOverride);
+      spriteCanvas = getSpriteCanvas(`${spriteId}_${frameIdx}`, grid, paletteOverride);
     }
 
     const visSize = getVisualSize(size);
@@ -5513,9 +5514,9 @@
   syncViewport();
 
   // Main Frame Loop
-  let lastTime = performance.now();
+  let lastTime = null;
   function frame(now) {
-    const dt = Math.min(0.05, (now - lastTime) / 1000);
+    const dt = lastTime === null ? 0 : Math.max(0, Math.min(0.05, (now - lastTime) / 1000));
     lastTime = now;
     animClock += dt;
     updateToasts(dt);
