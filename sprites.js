@@ -56,7 +56,7 @@ const SPRITE_COLORS = {
 const BALTIC_SKINS = [
   {
     id: 'estonia',
-    name: 'ESTONIA',
+    name: 'EESTI',
     badge: '#2A9DF4',
     map: {
       'G': '#003B73', 'E': '#0072CE', 'U': '#001D38', 'T': '#8AC8FF',
@@ -65,13 +65,13 @@ const BALTIC_SKINS = [
   },
   {
     id: 'natural',
-    name: 'NATIVE COLORS',
+    name: 'LOODUSVÄRVID',
     badge: '#FECC02',
-    map: null // Uses species' full multi-nation natural colors!
+    map: null
   },
   {
     id: 'finland',
-    name: 'FINLAND',
+    name: 'SOOME',
     badge: '#8AC8FF',
     map: {
       'D': '#003580', 'B': '#FFFFFF', 'L': '#E6F2FF', 'I': '#003580', 'S': '#BACCE0',
@@ -80,7 +80,7 @@ const BALTIC_SKINS = [
   },
   {
     id: 'sweden',
-    name: 'SWEDEN',
+    name: 'ROOTSI',
     badge: '#FECC02',
     map: {
       'D': '#004B78', 'B': '#006AA7', 'L': '#2A9DF4', 'I': '#FECC02', 'S': '#FFE570', 'W': '#FECC02',
@@ -89,7 +89,7 @@ const BALTIC_SKINS = [
   },
   {
     id: 'latvia',
-    name: 'LATVIA',
+    name: 'LÄTI',
     badge: '#FF6B6B',
     map: {
       'D': '#5E1920', 'B': '#9E3039', 'L': '#C94A54', 'I': '#FFFFFF', 'S': '#F2D5D7',
@@ -98,7 +98,7 @@ const BALTIC_SKINS = [
   },
   {
     id: 'lithuania',
-    name: 'LITHUANIA',
+    name: 'LEEDU',
     badge: '#FECC02',
     map: {
       'D': '#006A44', 'B': '#3B945E', 'L': '#FECC02', 'I': '#FECC02', 'S': '#F5E6A8',
@@ -107,7 +107,7 @@ const BALTIC_SKINS = [
   },
   {
     id: 'denmark',
-    name: 'DENMARK',
+    name: 'TAANI',
     badge: '#FF6B6B',
     map: {
       'D': '#8F0B20', 'B': '#C8102E', 'L': '#FFFFFF', 'I': '#FFFFFF', 'S': '#F5D8DC', 'W': '#FFFFFF',
@@ -116,7 +116,7 @@ const BALTIC_SKINS = [
   },
   {
     id: 'poland',
-    name: 'POLAND',
+    name: 'POOLA',
     badge: '#FF6B6B',
     map: {
       'D': '#BACCE0', 'B': '#FFFFFF', 'L': '#FFFFFF', 'I': '#FFFFFF', 'S': '#DC143C', 'W': '#DC143C',
@@ -125,7 +125,7 @@ const BALTIC_SKINS = [
   },
   {
     id: 'germany',
-    name: 'GERMANY',
+    name: 'SAKSAMAA',
     badge: '#FECC02',
     map: {
       'D': '#000000', 'B': '#1C1C1C', 'L': '#DC143C', 'I': '#DC143C', 'S': '#FECC02', 'W': '#FECC02',
@@ -167,6 +167,8 @@ const PIXEL_FONT = {
   'Ö': ["01010","00000","01110","10001","10001","10001","01110"],
   'Ü': ["01010","00000","10001","10001","10001","10001","01110"],
   'Õ': ["01101","10010","01110","10001","10001","10001","01110"],
+  'Š': ["10101","01110","01111","10000","01110","00001","11110"],
+  'Ž': ["10101","01110","11111","00010","00100","01000","11111"],
   '0': ["01110","10011","10101","10101","11001","10001","01110"],
   '1': ["00100","01100","00100","00100","00100","00100","01110"],
   '2': ["01110","10001","00001","00110","01000","10000","11111"],
@@ -663,15 +665,15 @@ function getSpriteCanvas(key, grid, overrideColors = null) {
   return c;
 }
 
-// Playable Baltic Native Fish Roster
+// Playable Baltic Native Fish Roster (100% Estonian)
 const PLAYABLE_SPECIES = [
   {
     id: 'herring',
     estName: 'RÄIM',
-    engName: 'BALTIC HERRING',
-    nation: 'ESTONIA',
+    subName: 'RAHVUSKALA',
+    flagId: 'estonia',
     sprite: 'herring',
-    desc: 'NATIONAL FISH OF ESTONIA! AGILE SWIMMER, FAST DASH RECHARGE.',
+    desc: 'EESTI RAHVUSKALA! VÄLE UJUJA JA KIIRE SÖÖST.',
     speedMult: 1.13,
     dashCdMult: 0.80,
     biteMult: 1.0,
@@ -681,10 +683,10 @@ const PLAYABLE_SPECIES = [
   {
     id: 'perch',
     estName: 'AHVEN',
-    engName: 'EUROPEAN PERCH',
-    nation: 'LITHUANIA',
+    subName: 'VÖÖDILINE KÜTT',
+    flagId: 'lithuania',
     sprite: 'perch',
-    desc: 'STRIPED REEF HUNTER. SPINY ARMOR & BALANCED JAWS.',
+    desc: 'OGALISE SELJAUIMEGA KISKJA. +1 LISAELU.',
     speedMult: 1.02,
     dashCdMult: 0.95,
     biteMult: 1.05,
@@ -694,10 +696,10 @@ const PLAYABLE_SPECIES = [
   {
     id: 'pike',
     estName: 'HAUG',
-    engName: 'NORTHERN PIKE',
-    nation: 'BALTIC REEDS',
+    subName: 'VARITSEV KISKJA',
+    flagId: 'lithuania',
     sprite: 'pike',
-    desc: 'AMBUSH APEX TORPEDO. LONG LUNGE DASH & FIERCE TAIL-BITE.',
+    desc: 'PIKK TORPEEDO. TUGEV SÖÖST JA SABAHAMMUSTUS.',
     speedMult: 0.97,
     dashCdMult: 1.02,
     biteMult: 1.10,
@@ -707,9 +709,9 @@ const PLAYABLE_SPECIES = [
   {
     id: 'flounder',
     estName: 'LEST',
-    engName: 'BALTIC FLOUNDER',
-    nation: 'LATVIA',
-    desc: 'COASTAL FLATFISH TANK. EXTRA SCALES & PEARL MAGNETISM.',
+    subName: 'LAME PÕHJAKALA',
+    flagId: 'latvia',
+    desc: 'SITKE PÕHJAKALA. +1 LISAELU JA PÄRLIMAGNET.',
     sprite: 'flounder',
     speedMult: 0.93,
     dashCdMult: 0.94,
@@ -719,20 +721,19 @@ const PLAYABLE_SPECIES = [
   }
 ];
 
-// Wild Ecosystem Species across Baltic Sea Depths
-// Balanced Pearl economy (pearlChance + pearls) & deadly predator speeds/lunges!
+// Wild Ecosystem Species across Baltic Sea Depths (100% Estonian)
 const WILD_SPECIES = [
-  { id: 'mysid',       estName: 'MÜSIID',    engName: 'MYSID SHRIMP',    nation: 'FINLAND',   sprite: 'mysid',       minSize: 5,  maxSize: 8,  speed: 24, lungeSpd: 0,   aggro: 0.0,  pearlChance: 0.18, pearls: 1, xp: 4,   minWave: 1 },
-  { id: 'sprat',       estName: 'KILU',      engName: 'BALTIC SPRAT',    nation: 'FINLAND',   sprite: 'sprat',       minSize: 8,  maxSize: 13, speed: 44, lungeSpd: 0,   aggro: 0.0,  pearlChance: 0.30, pearls: 1, xp: 7,   minWave: 1 },
-  { id: 'stickleback', estName: 'OGALIK',    engName: 'STICKLEBACK',     nation: 'DENMARK',   sprite: 'stickleback', minSize: 10, maxSize: 15, speed: 42, lungeSpd: 95,  aggro: 0.30, pearlChance: 0.42, pearls: 1, xp: 10,  minWave: 1 },
-  { id: 'herring',     estName: 'RÄIM',      engName: 'HERRING',         nation: 'ESTONIA',   sprite: 'herring',     minSize: 12, maxSize: 21, speed: 50, lungeSpd: 0,   aggro: 0.15, pearlChance: 0.55, pearls: 1, xp: 14,  minWave: 1 },
-  { id: 'flounder',    estName: 'LEST',      engName: 'FLOUNDER',        nation: 'LATVIA',    sprite: 'flounder',    minSize: 15, maxSize: 26, speed: 40, lungeSpd: 110, aggro: 0.40, pearlChance: 0.75, pearls: 1, xp: 19,  minWave: 1 },
-  { id: 'perch',       estName: 'AHVEN',     engName: 'PERCH',           nation: 'LITHUANIA', sprite: 'perch',       minSize: 17, maxSize: 30, speed: 54, lungeSpd: 135, aggro: 0.68, pearlChance: 0.90, pearls: 1, xp: 25,  minWave: 1 },
-  { id: 'garfish',     estName: 'TUULEHAUG', engName: 'GARFISH',         nation: 'SWEDEN',    sprite: 'garfish',     minSize: 21, maxSize: 36, speed: 66, lungeSpd: 162, aggro: 0.75, pearlChance: 1.00, pearls: 1, xp: 32,  minWave: 2 },
-  { id: 'cod',         estName: 'TURSK',     engName: 'BALTIC COD',      nation: 'SWEDEN',    sprite: 'cod',         minSize: 25, maxSize: 44, speed: 52, lungeSpd: 138, aggro: 0.72, pearlChance: 1.00, pearls: 2, xp: 44,  minWave: 2 },
-  { id: 'pike',        estName: 'HAUG',      engName: 'NORTHERN PIKE',   nation: 'LITHUANIA', sprite: 'pike',        minSize: 29, maxSize: 52, speed: 60, lungeSpd: 168, aggro: 0.82, pearlChance: 1.00, pearls: 2, xp: 58,  minWave: 3 },
-  { id: 'salmon',      estName: 'LÕHE',      engName: 'BALTIC SALMON',   nation: 'POLAND',    sprite: 'salmon',      minSize: 35, maxSize: 62, speed: 64, lungeSpd: 165, aggro: 0.80, pearlChance: 1.00, pearls: 3, xp: 75,  minWave: 4 },
-  { id: 'sturgeon',    estName: 'HIIDTUUR',  engName: 'BALTIC STURGEON', nation: 'GERMANY',   sprite: 'sturgeon',    minSize: 58, maxSize: 80, speed: 54, lungeSpd: 172, aggro: 1.00, pearlChance: 1.00, pearls: 12,xp: 220, minWave: 5, isBoss: true }
+  { id: 'mysid',       estName: 'MÜSIID',    roleName: 'PISIVÄHK',        flagId: 'finland',   sprite: 'mysid',       minSize: 5,  maxSize: 8,  speed: 24, lungeSpd: 0,   aggro: 0.0,  pearlChance: 0.18, pearls: 1, xp: 4,   minWave: 1 },
+  { id: 'sprat',       estName: 'KILU',      roleName: 'PARVEKALA',       flagId: 'finland',   sprite: 'sprat',       minSize: 8,  maxSize: 13, speed: 44, lungeSpd: 0,   aggro: 0.0,  pearlChance: 0.30, pearls: 1, xp: 7,   minWave: 1 },
+  { id: 'stickleback', estName: 'OGALIK',    roleName: 'OGALINE KALA',    flagId: 'denmark',   sprite: 'stickleback', minSize: 10, maxSize: 15, speed: 42, lungeSpd: 95,  aggro: 0.30, pearlChance: 0.42, pearls: 1, xp: 10,  minWave: 1 },
+  { id: 'herring',     estName: 'RÄIM',      roleName: 'RAHVUSKALA',      flagId: 'estonia',   sprite: 'herring',     minSize: 12, maxSize: 21, speed: 50, lungeSpd: 0,   aggro: 0.15, pearlChance: 0.55, pearls: 1, xp: 14,  minWave: 1 },
+  { id: 'flounder',    estName: 'LEST',      roleName: 'PÕHJAKALA',       flagId: 'latvia',    sprite: 'flounder',    minSize: 15, maxSize: 26, speed: 40, lungeSpd: 110, aggro: 0.40, pearlChance: 0.75, pearls: 1, xp: 19,  minWave: 1 },
+  { id: 'perch',       estName: 'AHVEN',     roleName: 'RÖÖVKALA',        flagId: 'lithuania', sprite: 'perch',       minSize: 17, maxSize: 30, speed: 54, lungeSpd: 135, aggro: 0.68, pearlChance: 0.90, pearls: 1, xp: 25,  minWave: 1 },
+  { id: 'garfish',     estName: 'TUULEHAUG', roleName: 'NOKK-KISKJA',     flagId: 'sweden',    sprite: 'garfish',     minSize: 21, maxSize: 36, speed: 66, lungeSpd: 162, aggro: 0.75, pearlChance: 1.00, pearls: 1, xp: 32,  minWave: 2 },
+  { id: 'cod',         estName: 'TURSK',     roleName: 'SÜVAMERE KISKJA', flagId: 'sweden',    sprite: 'cod',         minSize: 25, maxSize: 44, speed: 52, lungeSpd: 138, aggro: 0.72, pearlChance: 1.00, pearls: 2, xp: 44,  minWave: 2 },
+  { id: 'pike',        estName: 'HAUG',      roleName: 'TIPPKISKJA',      flagId: 'lithuania', sprite: 'pike',        minSize: 29, maxSize: 52, speed: 60, lungeSpd: 168, aggro: 0.82, pearlChance: 1.00, pearls: 2, xp: 58,  minWave: 3 },
+  { id: 'salmon',      estName: 'LÕHE',      roleName: 'SUUR RÖÖVKALA',   flagId: 'poland',    sprite: 'salmon',      minSize: 35, maxSize: 62, speed: 64, lungeSpd: 165, aggro: 0.80, pearlChance: 1.00, pearls: 3, xp: 75,  minWave: 4 },
+  { id: 'sturgeon',    estName: 'HIIDTUUR',  roleName: 'SOOMUSHIIGLANE',  flagId: 'germany',   sprite: 'sturgeon',    minSize: 58, maxSize: 80, speed: 54, lungeSpd: 172, aggro: 1.00, pearlChance: 1.00, pearls: 12,xp: 220, minWave: 5, isBoss: true }
 ];
 
 // Estonian Flag Banner Helper

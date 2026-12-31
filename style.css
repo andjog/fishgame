@@ -1,7 +1,7 @@
-/* Estonian National Palette (Sinimustvalge):
-   Sinine (Blue):  #0072CE
-   Must   (Black): #000000
-   Valge  (White): #FFFFFF
+/* Eesti rahvusvärvid (Sinimustvalge):
+   Sinine: #0072CE
+   Must:   #000000
+   Valge:  #FFFFFF
 */
 :root {
   --est-blue: #0072CE;
@@ -38,7 +38,7 @@ html, body {
 #crt-wrapper {
   position: relative;
   width: 100vw;
-  height: 56.25vw; /* 16:9 aspect ratio */
+  height: 56.25vw; /* Arvutis 16:9 kuvasuhe */
   max-height: 100vh;
   max-height: 100dvh;
   max-width: 177.78vh;
@@ -52,11 +52,32 @@ html, body {
   touch-action: none;
 }
 
-@media (max-width: 900px) {
-  #crt-wrapper {
-    border-width: 2px;
-    box-shadow: 0 0 0 1px var(--est-white);
-  }
+/* Mobiilis täisekraan ja sunnitud rõhtpaigutus (landscape)! */
+#crt-wrapper.mobile-full {
+  position: fixed;
+  inset: 0;
+  width: 100vw;
+  height: 100vh;
+  height: 100dvh;
+  max-width: none;
+  max-height: none;
+  flex-shrink: 0;
+  border: none;
+  box-shadow: none;
+}
+
+#crt-wrapper.mobile-full.force-landscape {
+  position: fixed;
+  top: 50%;
+  left: 50%;
+  right: auto;
+  bottom: auto;
+  width: 100vh;
+  width: 100dvh;
+  height: 100vw;
+  flex-shrink: 0;
+  transform: translate(-50%, -50%) rotate(90deg);
+  transform-origin: center center;
 }
 
 #game-canvas {
@@ -88,4 +109,8 @@ html, body {
     );
   background-size: 100% 4px;
   box-shadow: inset 0 0 48px rgba(0, 0, 0, 0.65);
+}
+
+#crt-wrapper.mobile-full #scanlines {
+  opacity: 0.35;
 }
