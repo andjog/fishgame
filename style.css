@@ -1,14 +1,10 @@
-/* Eesti rahvusvärvid (Sinimustvalge):
-   Sinine: #0072CE
-   Must:   #000000
-   Valge:  #FFFFFF
-*/
+/* KALAMÄNG — Ookeani piksliteema */
 :root {
-  --est-blue: #0072CE;
-  --est-blue-dark: #003A6B;
-  --est-blue-deep: #001B36;
-  --est-black: #000000;
-  --est-white: #FFFFFF;
+  --ocean-blue: #0072CE;
+  --ocean-blue-dark: #003A6B;
+  --ocean-blue-deep: #001B36;
+  --ocean-black: #000000;
+  --ocean-white: #FFFFFF;
 }
 
 * {
@@ -25,7 +21,7 @@ html, body {
   width: 100%;
   height: 100vh;
   height: 100dvh;
-  background-color: var(--est-black);
+  background-color: var(--ocean-black);
   overflow: hidden;
   overscroll-behavior: none;
   touch-action: none;
@@ -43,10 +39,10 @@ html, body {
   max-height: 100dvh;
   max-width: 177.78vh;
   max-width: 177.78dvh;
-  background: var(--est-black);
-  border: 4px solid var(--est-blue);
+  background: var(--ocean-black);
+  border: 4px solid var(--ocean-blue);
   box-shadow:
-    0 0 0 2px var(--est-white),
+    0 0 0 2px var(--ocean-white),
     0 0 32px rgba(0, 114, 206, 0.55);
   overflow: hidden;
   touch-action: none;
@@ -89,28 +85,4 @@ html, body {
   image-rendering: -webkit-crisp-edges;
   image-rendering: pixelated;
   image-rendering: crisp-edges;
-}
-
-#scanlines {
-  pointer-events: none;
-  position: absolute;
-  inset: 0;
-  opacity: 0;
-  transition: opacity 0.2s ease;
-}
-
-#crt-wrapper.crt-on #scanlines {
-  opacity: 1;
-  background:
-    linear-gradient(
-      to bottom,
-      rgba(255, 255, 255, 0) 50%,
-      rgba(0, 0, 0, 0.28) 50%
-    );
-  background-size: 100% 4px;
-  box-shadow: inset 0 0 48px rgba(0, 0, 0, 0.65);
-}
-
-#crt-wrapper.mobile-full #scanlines {
-  opacity: 0.35;
 }

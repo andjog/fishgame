@@ -1,5 +1,4 @@
-// LÄÄNEMERI: BALTIC SEA PIXEL FISH ROGUELITE (1-3 PLAYERS)
-// Estonian Sinimustvalge UI + Surrounding Baltic Nations Species Art + Challenging Roguelite Balance
+// KALAMÄNG: PIKSLIKALA ROGUELITE SEIKLUS (LÄÄNEMERI -> PÕHJAMERI -> ATLANDI OOKEAN)
 
 (() => {
   const canvas = document.getElementById('game-canvas');
@@ -12,14 +11,92 @@
   const WORLD_H = 820;
   const crtWrap = document.getElementById('crt-wrapper');
 
-  const SAVE_KEY = 'laanemeri_baltic_roguelite_v2';
+  const SAVE_KEY = 'kalamang_save_v1';
+  const LEGACY_SAVE_KEY = 'laanemeri_baltic_roguelite_v2';
 
-  // Püsivad uuendused ("Hõbevalge Pühamu") — 100% eesti keeles
+  // Localization (English default; auto-selects Estonian if system/browser locale is Estonian, toggleable anytime)
+  function detectSystemLang() {
+    try {
+      const primary = (typeof navigator !== 'undefined' && ((Array.isArray(navigator.languages) && navigator.languages[0]) || navigator.language)) || '';
+      if (String(primary).toLowerCase().startsWith('et')) return 'et';
+      if (typeof Intl !== 'undefined' && Intl.DateTimeFormat) {
+        const sysLoc = Intl.DateTimeFormat().resolvedOptions().locale || '';
+        if (String(sysLoc).toLowerCase().startsWith('et')) return 'et';
+      }
+    } catch (_) {}
+    return 'en';
+  }
+
+  function isEt() {
+    return currentLang === 'et';
+  }
+
+  function L(en, et) {
+    return currentLang === 'et' ? et : en;
+  }
+
+  function applyDocumentLang() {
+    try {
+      if (typeof document !== 'undefined') {
+        if (document.documentElement) document.documentElement.lang = currentLang;
+        document.title = currentLang === 'et'
+          ? 'KALAMÄNG — Pikslikala Seiklus'
+          : 'FISH GAME — Pixel Fish Adventure';
+      }
+    } catch (_) {}
+  }
+
+  function setLang(lang, persist = true) {
+    currentLang = lang === 'et' ? 'et' : 'en';
+    if (persist && saveData) {
+      saveData.lang = currentLang;
+      writeSave();
+    }
+    applyDocumentLang();
+  }
+
+  function toggleLang() {
+    setLang(currentLang === 'et' ? 'en' : 'et', true);
+    window.audio.sfxClick();
+  }
+
+  const rarityLabel = (r) => {
+    const info = RARITY_INFO[r] || RARITY_INFO.common;
+    return isEt() ? info.etLabel : info.label;
+  };
+  const palName = (pal) => (isEt() ? pal.etName : pal.name);
+  const fishName = (sp) => (isEt() ? sp.estName : sp.enName);
+  const fishSub = (sp) => (isEt() ? sp.subName : sp.enSubName);
+  const fishDesc = (sp) => (isEt() ? sp.desc : sp.enDesc);
+  const fishRole = (sp) => (isEt() ? sp.roleName : sp.enRoleName);
+  const upgName = (u) => (isEt() ? u.est : u.en);
+  const upgShort = (u) => (isEt() ? u.shortDesc : u.enShortDesc);
+  const upgDesc = (u) => (isEt() ? u.desc : u.enDesc);
+  const mutName = (m) => (isEt() ? m.est : m.en);
+  const mutDesc = (m) => (isEt() ? m.desc : m.enDesc);
+  const lvlName = (lv) => (isEt() ? lv.est : lv.en);
+  const lvlSub = (lv) => (isEt() ? lv.sub : lv.enSub);
+  const lvlBoss = (lv) => (isEt() ? lv.bossName : lv.enBossName);
+  const zoneName = (z) => (isEt() ? z.est : z.en);
+  const zoneSub = (z) => (isEt() ? z.sub : z.enSub);
+  const zoneBonus = (z, seen) => {
+    if (z.isBossWave && seen && z.seenBonusDesc) {
+      return isEt() ? z.seenBonusDesc : z.enSeenBonusDesc;
+    }
+    return isEt() ? z.bonusDesc : z.enBonusDesc;
+  };
+  const achName = (a) => (isEt() ? a.etName : a.name);
+  const achDesc = (a) => (isEt() ? a.etDesc : a.desc);
+
+  // Permanent Upgrades (Pearl Shrine)
   const PERM_UPGRADES = [
     {
       id: 'startSize',
+      en: 'START SIZE',
       est: 'ALUSKASV',
+      enShortDesc: '+7% START SIZE',
       shortDesc: '+7% ALGSUURUS',
+      enDesc: '+7% BIGGER FISH AT RUN START',
       desc: '+7% SUUREM KALA MÄNGU ALGUSES',
       maxLevel: 5,
       baseCost: 18,
@@ -27,8 +104,11 @@
     },
     {
       id: 'swimSpeed',
+      en: 'SHARP FINS',
       est: 'TERAVAD UIMED',
+      enShortDesc: '+4% SWIM SPEED',
       shortDesc: '+4% UJUMISKIIRUS',
+      enDesc: '+4% PERMANENT SWIM SPEED',
       desc: '+4% PÜSIV UJUMISKIIRUS',
       maxLevel: 5,
       baseCost: 16,
@@ -36,8 +116,11 @@
     },
     {
       id: 'jawSize',
+      en: 'PREDATOR JAWS',
       est: 'RÖÖVLÕUAD',
+      enShortDesc: '+3% BIGGER PREY',
       shortDesc: '+3% SUUREM SAAK',
+      enDesc: 'SWALLOW +3% LARGER FISH',
       desc: 'NEELA +3% SUUREMAID KALU',
       maxLevel: 5,
       baseCost: 22,
@@ -45,8 +128,11 @@
     },
     {
       id: 'hydroDash',
+      en: 'HYDRO DASH',
       est: 'SÖÖSTU JÕUD',
+      enShortDesc: '-6% DASH TIME',
       shortDesc: '-6% SÖÖSTU AEG',
+      enDesc: '-6% DASH COOLDOWN & LONGER BURST',
       desc: '-6% SÖÖSTU TAASTUMINE & PIKEM HÜPE',
       maxLevel: 5,
       baseCost: 20,
@@ -54,8 +140,11 @@
     },
     {
       id: 'maxHearts',
+      en: 'SCALE ARMOR',
       est: 'SOOMUSKILP',
+      enShortDesc: '+1 MAX HEART',
       shortDesc: '+1 LISAELU',
+      enDesc: '+1 PERMANENT MAX HEART',
       desc: '+1 PÜSIV MAKSIMAALNE SÜDA',
       maxLevel: 3,
       baseCost: 35,
@@ -63,8 +152,11 @@
     },
     {
       id: 'growthRate',
+      en: 'METABOLISM',
       est: 'TOITUMINE',
+      enShortDesc: '+8% GROWTH',
       shortDesc: '+8% KIIREM KASV',
+      enDesc: '+8% FASTER GROWTH FROM EVERY MEAL',
       desc: '+8% KIIREM KASV IGALT SAAGILT',
       maxLevel: 5,
       baseCost: 18,
@@ -72,8 +164,11 @@
     },
     {
       id: 'magnet',
+      en: 'CURRENT MAGNET',
       est: 'HOOVUSE MAGNET',
+      enShortDesc: '+20PX MAGNET',
       shortDesc: '+20PX MAGNET',
+      enDesc: '+20PX PEARL & TINY PREY PULL',
       desc: '+20PX PÄRLITE JA MÜSIIDIDE TÕMME',
       maxLevel: 5,
       baseCost: 15,
@@ -81,56 +176,73 @@
     },
     {
       id: 'pearlLuck',
+      en: 'PEARL HUNTER',
       est: 'PÄRLIKÜTT',
+      enShortDesc: '+12% PEARL LUCK',
       shortDesc: '+12% PÄRLIÕNN',
-      desc: '+12% SUUREM PÄRLITE LEIDMISE VÕIMALUS',
+      enDesc: '+12% HIGHER PEARL DROP CHANCE',
+      desc: '+12% SUUREM PÄRLITE LEIDMISE ÕNN',
       maxLevel: 5,
       baseCost: 24,
       costMult: 1.90
     }
   ];
 
-  // Retkesisesed mutatsioonid (100% eesti keeles)
+  // In-Run Mutations
   const RUN_MUTATIONS = [
     {
       id: 'vortex',
+      en: 'VORTEX JAWS',
       est: 'KEERISLÕUAD',
+      enDesc: 'DASH PULLS SMALLER PREY TO YOUR MOUTH',
       desc: 'SÖÖST TÕMBAB VÄIKSEMA SAAGI SUU POOLE',
       apply: (run) => { run.vortexGulp = (run.vortexGulp || 0) + 1; }
     },
     {
       id: 'spiny',
+      en: 'SPINY FINS',
       est: 'OGAUIMED',
+      enDesc: 'PREDATORS TAKE DAMAGE WHEN BITING YOU',
       desc: 'KISKJAD SAAVAD SIND HAMMUSTADES KAHJU',
       apply: (run) => { run.spinyDorsal = (run.spinyDorsal || 0) + 1; }
     },
     {
       id: 'frenzy',
+      en: 'FEEDING FRENZY',
       est: 'VEREJANU',
+      enDesc: 'EATING GRANTS +20% SPEED FOR 1.8 SECONDS',
       desc: 'SÖÖMINE ANNAB +20% KIIRUST 1.8 SEKUNDIKS',
       apply: (run) => { run.frenzy = (run.frenzy || 0) + 1; }
     },
     {
       id: 'razorTail',
+      en: 'RAZOR FANGS',
       est: 'HABEMENOAD',
-      desc: '+35% SÖÖSTU SABAHAMMUSTUSE KAHJU',
+      enDesc: '+35% DASH TAIL-BITE DAMAGE',
+      desc: '+35% SÖÖSTU SABA HAMMUSTUSE KAHJU',
       apply: (run) => { run.razorFangs = (run.razorFangs || 0) + 1; }
     },
     {
       id: 'schooling',
+      en: 'SCHOOL AURA',
       est: 'KALAPARV',
+      enDesc: '+10% FASTER GROWTH & +8% SWIM SPEED',
       desc: '+10% KIIREM KASV & +8% UJUMISKIIRUS',
       apply: (run) => { run.schooling = (run.schooling || 0) + 1; }
     },
     {
       id: 'shockwave',
+      en: 'HYDRO WAVE',
       est: 'HÜDROLAINE',
+      enDesc: 'DASH RELEASES A STUNNING SHOCKWAVE',
       desc: 'SÖÖST TEKITAB UIMASTAVA RÕHULAINE',
       apply: (run) => { run.shockwave = (run.shockwave || 0) + 1; }
     },
     {
       id: 'feastHeal',
+      en: 'COD LIVER',
       est: 'TURSAMAKS',
+      enDesc: 'INSTANTLY RESTORES +2 HEARTS',
       desc: 'TAASTAB KOHE +2 SÜDANT',
       apply: (_run, players) => {
         players.forEach(p => {
@@ -140,7 +252,9 @@
     },
     {
       id: 'pearlBurst',
+      en: 'SEA AMBER',
       est: 'MEREVAIK',
+      enDesc: '+4 PEARLS NOW & +20% PEARL LUCK THIS RUN',
       desc: '+4 PÄRLIT KOHE & +20% PÄRLIÕNNE SEL RETKEL',
       apply: (run) => {
         run.pearlChanceBonus = (run.pearlChanceBonus || 0) + 0.20;
@@ -149,301 +263,1205 @@
     }
   ];
 
-  // 5-etapiline Läänemere teekonnakaart (100% eesti keeles)
-  const ROUTE_STAGES = [
-    [
-      {
-        id: 'parnu',
-        stage: 0,
-        est: 'PÄRNU LAHT',
-        sub: 'MADAL LAHEVESI',
-        flagId: 'estonia',
-        depth: '5M',
-        quota: 145,
-        danger: 1,
-        preyRatio: 0.64,
-        groves: 12,
-        wrecks: 2,
-        predSpeedMult: 0.88,
-        maxApex: 1,
-        maxRelRatio: 1.32,
-        chaseLimit: 2.8,
-        pearlWaveMult: 1.0,
-        entryHeal: 0,
-        entryPearls: 0,
-        bonusDesc: 'RAHULIK MADALIK * ROHKELT VETIKAPEIDIKUID',
-        topCol: '#0072CE',
-        midCol: '#004A8F',
-        botCol: '#001D3D',
-        currentX: 4,
-        mapX: 54,
-        mapY: 96,
-        next: [0, 1]
-      }
-    ],
-    [
-      {
-        id: 'vainameri',
-        stage: 1,
-        est: 'VÄINAMERI',
-        sub: 'SAARTE VAHELINE VÄIN',
-        flagId: 'estonia',
-        depth: '14M',
-        quota: 235,
-        danger: 2,
-        preyRatio: 0.56,
-        groves: 11,
-        wrecks: 3,
-        predSpeedMult: 0.96,
-        maxApex: 2,
-        maxRelRatio: 1.44,
-        chaseLimit: 3.3,
-        pearlWaveMult: 1.0,
-        entryHeal: 1,
-        entryPearls: 0,
-        bonusDesc: 'KAITSTUD VETIKAD (+1 SÜDA SAABUDES)',
-        topCol: '#0062B8',
-        midCol: '#003C78',
-        botCol: '#001630',
-        currentX: -9,
-        mapX: 146,
-        mapY: 64,
-        next: [0, 1]
-      },
-      {
-        id: 'riga',
-        stage: 1,
-        est: 'LIIVI LAHT',
-        sub: 'PÄRLIMADALIK',
-        flagId: 'latvia',
-        depth: '20M',
-        quota: 255,
-        danger: 3,
-        preyRatio: 0.49,
-        groves: 7,
-        wrecks: 4,
-        predSpeedMult: 1.02,
-        maxApex: 2,
-        maxRelRatio: 1.54,
-        chaseLimit: 3.6,
-        pearlWaveMult: 1.35,
-        entryHeal: 0,
-        entryPearls: 2,
-        bonusDesc: 'OHTLIK MADALIK (+2 PÄRLIT & +35% PÄRLISAAGIST)',
-        topCol: '#00529E',
-        midCol: '#002E5D',
-        botCol: '#001126',
-        currentX: 12,
-        mapX: 146,
-        mapY: 128,
-        next: [1, 2]
-      }
-    ],
-    [
-      {
-        id: 'finland_gulf',
-        stage: 2,
-        est: 'SOOME LAHT',
-        sub: 'JÄINE HOOVUS',
-        flagId: 'finland',
-        depth: '34M',
-        quota: 350,
-        danger: 3,
-        preyRatio: 0.48,
-        groves: 8,
-        wrecks: 4,
-        predSpeedMult: 1.05,
-        maxApex: 2,
-        maxRelRatio: 1.58,
-        chaseLimit: 3.8,
-        pearlWaveMult: 1.10,
-        entryHeal: 2,
-        entryPearls: 0,
-        bonusDesc: 'HAPNIKURIKAS VESI (+2 SÜDANT SAABUDES)',
-        topCol: '#004385',
-        midCol: '#00244A',
-        botCol: '#040D1C',
-        currentX: 17,
-        mapX: 240,
-        mapY: 50,
-        next: [0]
-      },
-      {
-        id: 'saaremaa',
-        stage: 2,
-        est: 'SAAREMAA RIFF',
-        sub: 'VRAGIRAHU',
-        flagId: 'estonia',
-        depth: '38M',
-        quota: 370,
-        danger: 3,
-        preyRatio: 0.45,
-        groves: 7,
-        wrecks: 7,
-        predSpeedMult: 1.08,
-        maxApex: 3,
-        maxRelRatio: 1.64,
-        chaseLimit: 4.0,
-        pearlWaveMult: 1.20,
-        entryHeal: 1,
-        entryPearls: 3,
-        bonusDesc: 'UPPUNUD LAEVAD (+3 PÄRLIT & +1 SÜDA)',
-        topCol: '#003B73',
-        midCol: '#001D38',
-        botCol: '#050B14',
-        currentX: -14,
-        mapX: 240,
-        mapY: 96,
-        next: [0, 1]
-      },
-      {
-        id: 'curonian',
-        stage: 2,
-        est: 'KURA SÜGAVIK',
-        sub: 'MEREVAIGU NÕLV',
-        flagId: 'lithuania',
-        depth: '44M',
-        quota: 390,
-        danger: 4,
-        preyRatio: 0.41,
-        groves: 5,
-        wrecks: 4,
-        predSpeedMult: 1.12,
-        maxApex: 3,
-        maxRelRatio: 1.72,
-        chaseLimit: 4.2,
-        pearlWaveMult: 1.50,
-        entryHeal: 0,
-        entryPearls: 3,
-        bonusDesc: 'HAUGIDE JAHIMAA (+3 PÄRLIT & +50% PÄRLISAAGIST)',
-        topCol: '#003566',
-        midCol: '#001933',
-        botCol: '#030811',
-        currentX: 15,
-        mapX: 240,
-        mapY: 142,
-        next: [1]
-      }
-    ],
-    [
-      {
-        id: 'aland',
-        stage: 3,
-        est: 'AHVENAMAA SÜVIK',
-        sub: 'AVAMERE HOOVUS',
-        flagId: 'sweden',
-        depth: '62M',
-        quota: 480,
-        danger: 4,
-        preyRatio: 0.43,
-        groves: 6,
-        wrecks: 4,
-        predSpeedMult: 1.13,
-        maxApex: 3,
-        maxRelRatio: 1.72,
-        chaseLimit: 4.3,
-        pearlWaveMult: 1.20,
-        entryHeal: 2,
-        entryPearls: 2,
-        bonusDesc: 'TUGEV HOOVUS (+2 SÜDANT & +2 PÄRLIT)',
-        topCol: '#002B54',
-        midCol: '#00152B',
-        botCol: '#02060D',
-        currentX: -21,
-        mapX: 334,
-        mapY: 64,
-        next: [0]
-      },
-      {
-        id: 'gdansk',
-        stage: 3,
-        est: 'GDANSKI NÕGU',
-        sub: 'SÜVAMERE NÕGU',
-        flagId: 'poland',
-        depth: '70M',
-        quota: 510,
-        danger: 5,
-        preyRatio: 0.38,
-        groves: 4,
-        wrecks: 5,
-        predSpeedMult: 1.18,
-        maxApex: 4,
-        maxRelRatio: 1.80,
-        chaseLimit: 4.6,
-        pearlWaveMult: 1.65,
-        entryHeal: 0,
-        entryPearls: 5,
-        bonusDesc: 'TIPPKISKJATE ALA (+5 PÄRLIT & +65% PÄRLISAAGIST)',
-        topCol: '#002447',
-        midCol: '#050F1E',
-        botCol: '#010308',
-        currentX: 19,
-        mapX: 334,
-        mapY: 128,
-        next: [0]
-      }
-    ],
-    [
-      {
-        id: 'gotland',
-        stage: 4,
-        est: 'GOTLANDI SÜGAVIK',
-        sub: 'SÜVIKU PÕHI',
-        flagId: 'sweden',
-        depth: '95M',
-        quota: 620,
-        danger: 5,
-        preyRatio: 0.41,
-        groves: 5,
-        wrecks: 6,
-        predSpeedMult: 1.16,
-        maxApex: 3,
-        maxRelRatio: 1.76,
-        chaseLimit: 4.5,
-        pearlWaveMult: 1.40,
-        entryHeal: 1,
-        entryPearls: 0,
-        isBossWave: true,
-        bonusDesc: 'HIIDTUURA KOOBAS (SÜVIKU VALITSEJA!)',
-        topCol: '#001E3C',
-        midCol: '#050D1A',
-        botCol: '#000000',
-        currentX: -10,
-        mapX: 426,
-        mapY: 96,
-        next: []
-      }
-    ]
+  // 3 erineva kujunduse ja bossiga taset (igaüks 5-etapiline hargnev teekonnakaart)
+  const LEVELS = [
+    {
+      index: 0,
+      id: 'baltic',
+      theme: 'baltic',
+      en: 'BALTIC SEA',
+      est: 'LÄÄNEMERI',
+      enSub: 'COASTAL WATERS & GOTLAND DEEP',
+      sub: 'RANNAVEED JA GOTLANDI SÜGAVIK',
+      bossId: 'sturgeon',
+      enBossName: 'STURGEON',
+      bossName: 'HIIDTUUR',
+      bossClearPearls: 8,
+      mapBandCols: ['#002D5A', '#002347', '#001A36', '#001124', '#040812'],
+      stages: [
+        [
+          {
+            id: 'parnu',
+            stage: 0,
+            en: 'PARNU BAY',
+            est: 'PÄRNU LAHT',
+            enSub: 'SHALLOW BAY',
+            sub: 'MADAL LAHEVESI',
+            flagId: 'estonia',
+            depth: '5M',
+            quota: 145,
+            danger: 1,
+            preyRatio: 0.64,
+            groves: 12,
+            wrecks: 2,
+            predSpeedMult: 0.88,
+            maxApex: 1,
+            maxRelRatio: 1.32,
+            chaseLimit: 2.8,
+            pearlWaveMult: 1.0,
+            entryHeal: 0,
+            entryPearls: 0,
+            enBonusDesc: 'CALM SHALLOWS * PLENTY OF KELP COVER',
+            bonusDesc: 'RAHULIK MADALIK * ROHKELT VETIKAPEIDIKUID',
+            topCol: '#0072CE',
+            midCol: '#004A8F',
+            botCol: '#001D3D',
+            currentX: 4,
+            mapX: 54,
+            mapY: 96,
+            next: [0, 1]
+          }
+        ],
+        [
+          {
+            id: 'vainameri',
+            stage: 1,
+            en: 'VAINAMERI',
+            est: 'VÄINAMERI',
+            enSub: 'ISLAND STRAIT',
+            sub: 'SAARTE VAHELINE VÄIN',
+            flagId: 'estonia',
+            depth: '14M',
+            quota: 235,
+            danger: 2,
+            preyRatio: 0.56,
+            groves: 11,
+            wrecks: 3,
+            predSpeedMult: 0.96,
+            maxApex: 2,
+            maxRelRatio: 1.44,
+            chaseLimit: 3.3,
+            pearlWaveMult: 1.0,
+            entryHeal: 1,
+            entryPearls: 0,
+            enBonusDesc: 'SHELTERED KELP (+1 HEART ON ENTRY)',
+            bonusDesc: 'KAITSTUD VETIKAD (+1 SÜDA SAABUDES)',
+            topCol: '#0062B8',
+            midCol: '#003C78',
+            botCol: '#001630',
+            currentX: -9,
+            mapX: 146,
+            mapY: 64,
+            next: [0, 1]
+          },
+          {
+            id: 'riga',
+            stage: 1,
+            en: 'GULF OF RIGA',
+            est: 'LIIVI LAHT',
+            enSub: 'PEARL SHOALS',
+            sub: 'PÄRLIMADALIK',
+            flagId: 'latvia',
+            depth: '20M',
+            quota: 255,
+            danger: 3,
+            preyRatio: 0.49,
+            groves: 7,
+            wrecks: 4,
+            predSpeedMult: 1.02,
+            maxApex: 2,
+            maxRelRatio: 1.54,
+            chaseLimit: 3.6,
+            pearlWaveMult: 1.35,
+            entryHeal: 0,
+            entryPearls: 2,
+            enBonusDesc: 'RISKY SHOALS (+2 PEARLS & +35% PEARLS)',
+            bonusDesc: 'OHTLIK MADALIK (+2 PÄRLIT & +35% PÄRLEID)',
+            topCol: '#00529E',
+            midCol: '#002E5D',
+            botCol: '#001126',
+            currentX: 12,
+            mapX: 146,
+            mapY: 128,
+            next: [1, 2]
+          }
+        ],
+        [
+          {
+            id: 'finland_gulf',
+            stage: 2,
+            en: 'FINLAND GULF',
+            est: 'SOOME LAHT',
+            enSub: 'COLD CURRENT',
+            sub: 'JÄINE HOOVUS',
+            flagId: 'finland',
+            depth: '34M',
+            quota: 350,
+            danger: 3,
+            preyRatio: 0.48,
+            groves: 8,
+            wrecks: 4,
+            predSpeedMult: 1.05,
+            maxApex: 2,
+            maxRelRatio: 1.58,
+            chaseLimit: 3.8,
+            pearlWaveMult: 1.10,
+            entryHeal: 2,
+            entryPearls: 0,
+            enBonusDesc: 'FRESH WATERS (+2 HEARTS ON ENTRY)',
+            bonusDesc: 'HAPNIKURIKAS VESI (+2 SÜDANT SAABUDES)',
+            topCol: '#004385',
+            midCol: '#00244A',
+            botCol: '#040D1C',
+            currentX: 17,
+            mapX: 240,
+            mapY: 50,
+            next: [0]
+          },
+          {
+            id: 'saaremaa',
+            stage: 2,
+            en: 'SAAREMAA REEF',
+            est: 'SAAREMAA RIFF',
+            enSub: 'WRECK SHOAL',
+            sub: 'VRAGIRAHU',
+            flagId: 'estonia',
+            depth: '38M',
+            quota: 370,
+            danger: 3,
+            preyRatio: 0.45,
+            groves: 7,
+            wrecks: 7,
+            predSpeedMult: 1.08,
+            maxApex: 3,
+            maxRelRatio: 1.64,
+            chaseLimit: 4.0,
+            pearlWaveMult: 1.20,
+            entryHeal: 1,
+            entryPearls: 3,
+            enBonusDesc: 'SUNKEN SHIPS (+3 PEARLS & +1 HEART)',
+            bonusDesc: 'UPPUNUD LAEVAD (+3 PÄRLIT & +1 SÜDA)',
+            topCol: '#003B73',
+            midCol: '#001D38',
+            botCol: '#050B14',
+            currentX: -14,
+            mapX: 240,
+            mapY: 96,
+            next: [0, 1]
+          },
+          {
+            id: 'curonian',
+            stage: 2,
+            en: 'CURONIAN DEEP',
+            est: 'KURA SÜGAVIK',
+            enSub: 'AMBER SLOPE',
+            sub: 'MEREVAIGU NÕLV',
+            flagId: 'lithuania',
+            depth: '44M',
+            quota: 390,
+            danger: 4,
+            preyRatio: 0.41,
+            groves: 5,
+            wrecks: 4,
+            predSpeedMult: 1.12,
+            maxApex: 3,
+            maxRelRatio: 1.72,
+            chaseLimit: 4.2,
+            pearlWaveMult: 1.50,
+            entryHeal: 0,
+            entryPearls: 3,
+            enBonusDesc: 'PIKE GROUNDS (+3 PEARLS & +50% PEARLS)',
+            bonusDesc: 'HAUGIDE JAHIMAA (+3 PÄRLIT & +50% PÄRLEID)',
+            topCol: '#003566',
+            midCol: '#001933',
+            botCol: '#030811',
+            currentX: 15,
+            mapX: 240,
+            mapY: 142,
+            next: [1]
+          }
+        ],
+        [
+          {
+            id: 'aland',
+            stage: 3,
+            en: 'ALAND DEEP',
+            est: 'AHVENAMAA SÜVIK',
+            enSub: 'OPEN CURRENT',
+            sub: 'AVAMERE HOOVUS',
+            flagId: 'sweden',
+            depth: '62M',
+            quota: 480,
+            danger: 4,
+            preyRatio: 0.43,
+            groves: 6,
+            wrecks: 4,
+            predSpeedMult: 1.13,
+            maxApex: 3,
+            maxRelRatio: 1.72,
+            chaseLimit: 4.3,
+            pearlWaveMult: 1.20,
+            entryHeal: 2,
+            entryPearls: 2,
+            enBonusDesc: 'STRONG FLOW (+2 HEARTS & +2 PEARLS)',
+            bonusDesc: 'TUGEV HOOVUS (+2 SÜDANT & +2 PÄRLIT)',
+            topCol: '#002B54',
+            midCol: '#00152B',
+            botCol: '#02060D',
+            currentX: -21,
+            mapX: 334,
+            mapY: 64,
+            next: [0]
+          },
+          {
+            id: 'gdansk',
+            stage: 3,
+            en: 'GDANSK BASIN',
+            est: 'GDANSKI NÕGU',
+            enSub: 'DEEP SEA BASIN',
+            sub: 'SÜVAMERE NÕGU',
+            flagId: 'poland',
+            depth: '70M',
+            quota: 510,
+            danger: 5,
+            preyRatio: 0.38,
+            groves: 4,
+            wrecks: 5,
+            predSpeedMult: 1.18,
+            maxApex: 4,
+            maxRelRatio: 1.80,
+            chaseLimit: 4.6,
+            pearlWaveMult: 1.65,
+            entryHeal: 0,
+            entryPearls: 5,
+            enBonusDesc: 'APEX HUNTERS (+5 PEARLS & +65% PEARLS)',
+            bonusDesc: 'TIPPKISKJAD (+5 PÄRLIT & +65% PÄRLEID)',
+            topCol: '#002447',
+            midCol: '#050F1E',
+            botCol: '#010308',
+            currentX: 19,
+            mapX: 334,
+            mapY: 128,
+            next: [0]
+          }
+        ],
+        [
+          {
+            id: 'gotland',
+            stage: 4,
+            en: 'GOTLAND DEEP',
+            est: 'GOTLANDI SÜGAVIK',
+            enSub: 'TRENCH FLOOR',
+            sub: 'SÜVIKU PÕHI',
+            flagId: 'sweden',
+            depth: '95M',
+            quota: 620,
+            danger: 5,
+            preyRatio: 0.41,
+            groves: 5,
+            wrecks: 6,
+            predSpeedMult: 1.16,
+            maxApex: 3,
+            maxRelRatio: 1.76,
+            chaseLimit: 4.5,
+            pearlWaveMult: 1.40,
+            entryHeal: 1,
+            entryPearls: 0,
+            isBossWave: true,
+            enBonusDesc: 'TRENCH LAIR (LEVEL 1 BOSS)',
+            bonusDesc: 'SÜVIKU KOOBAS (1. TASEME BOSS)',
+            enSeenBonusDesc: 'STURGEON LAIR (LEVEL 1 BOSS!)',
+            seenBonusDesc: 'HIIDTUURA KOOBAS (1. TASEME BOSS!)',
+            topCol: '#001E3C',
+            midCol: '#050D1A',
+            botCol: '#000000',
+            currentX: -10,
+            mapX: 426,
+            mapY: 96,
+            next: []
+          }
+        ]
+      ]
+    },
+    {
+      index: 1,
+      id: 'northsea',
+      theme: 'northsea',
+      en: 'NORTH SEA',
+      est: 'PÕHJAMERI',
+      enSub: 'GRANITE SKERRIES, UPWELLINGS & REEFS',
+      sub: 'GRANIITKARID, TÕUSUVOOLUD & RAHUD',
+      bossId: 'seal',
+      enBossName: 'GREY SEAL',
+      bossName: 'HALLHÜLJES',
+      bossClearPearls: 12,
+      mapBandCols: ['#0E3C46', '#0B323C', '#082730', '#061D26', '#04121A'],
+      stages: [
+        [
+          {
+            id: 'kattegat',
+            stage: 0,
+            en: 'KATTEGAT',
+            est: 'KATTEGAT',
+            enSub: 'NORTH SEA GATE',
+            sub: 'PÕHJAMERE VÄRAV',
+            flagId: 'denmark',
+            depth: '18M',
+            quota: 255,
+            danger: 2,
+            preyRatio: 0.56,
+            groves: 8,
+            wrecks: 3,
+            reefs: 5,
+            upwellings: 3,
+            predSpeedMult: 1.00,
+            maxApex: 2,
+            maxRelRatio: 1.46,
+            chaseLimit: 3.4,
+            pearlWaveMult: 1.15,
+            entryHeal: 2,
+            entryPearls: 2,
+            enBonusDesc: 'GRANITE REEFS & FLOW (+2 HP, +2 PEARLS)',
+            bonusDesc: 'GRANIITKARID & VOOL (+2 ELU, +2 PÄRLIT)',
+            topCol: '#176670',
+            midCol: '#0E4452',
+            botCol: '#06202B',
+            currentX: -8,
+            next: [0, 1]
+          }
+        ],
+        [
+          {
+            id: 'skagerrak',
+            stage: 1,
+            en: 'SKAGERRAK',
+            est: 'SKAGERRAK',
+            enSub: 'DEEP STRAIT',
+            sub: 'SÜGAV VÄINAVOOL',
+            flagId: 'sweden',
+            depth: '34M',
+            quota: 345,
+            danger: 3,
+            preyRatio: 0.50,
+            groves: 7,
+            wrecks: 4,
+            reefs: 7,
+            upwellings: 4,
+            predSpeedMult: 1.06,
+            maxApex: 2,
+            maxRelRatio: 1.56,
+            chaseLimit: 3.7,
+            pearlWaveMult: 1.25,
+            entryHeal: 1,
+            entryPearls: 2,
+            enBonusDesc: 'ROCK TUNNELS & 4 FLOWS (+1 HP, +2 PRLS)',
+            bonusDesc: 'KALJUTUNNELID & 4 VOOLU (+1 ELU, +2 PÄRLIT)',
+            topCol: '#145866',
+            midCol: '#0B3A48',
+            botCol: '#051A24',
+            currentX: 12,
+            next: [0, 1]
+          },
+          {
+            id: 'dogger_bank',
+            stage: 1,
+            en: 'DOGGER BANK',
+            est: 'DOGGERI PANK',
+            enSub: 'RICH SHOALS',
+            sub: 'KALARIKAS MADALIK',
+            flagId: 'scotland',
+            depth: '26M',
+            quota: 365,
+            danger: 3,
+            preyRatio: 0.46,
+            groves: 6,
+            wrecks: 4,
+            reefs: 6,
+            upwellings: 3,
+            predSpeedMult: 1.10,
+            maxApex: 3,
+            maxRelRatio: 1.62,
+            chaseLimit: 3.9,
+            pearlWaveMult: 1.45,
+            entryHeal: 0,
+            entryPearls: 4,
+            enBonusDesc: 'MACKEREL SCHOOLS (+4 PRLS & +45% PRLS)',
+            bonusDesc: 'MAKRELLIPARVED (+4 PÄRLIT & +45% PÄRLEID)',
+            topCol: '#12505E',
+            midCol: '#093440',
+            botCol: '#04161F',
+            currentX: -14,
+            next: [0, 1]
+          }
+        ],
+        [
+          {
+            id: 'norwegian_trench',
+            stage: 2,
+            en: 'NORWAY TRENCH',
+            est: 'NORRA RENN',
+            enSub: 'COLD TRENCH',
+            sub: 'KÜLM RANNIKUSÜVIK',
+            flagId: 'norway',
+            depth: '60M',
+            quota: 455,
+            danger: 4,
+            preyRatio: 0.45,
+            groves: 7,
+            wrecks: 5,
+            reefs: 8,
+            upwellings: 5,
+            predSpeedMult: 1.13,
+            maxApex: 3,
+            maxRelRatio: 1.68,
+            chaseLimit: 4.1,
+            pearlWaveMult: 1.35,
+            entryHeal: 2,
+            entryPearls: 2,
+            enBonusDesc: 'STRONG UPWELLINGS (+2 HP & +2 PEARLS)',
+            bonusDesc: 'TUGEVAD TÕUSUVOOLUD (+2 ELU & +2 PÄRLIT)',
+            topCol: '#0F4756',
+            midCol: '#082E3B',
+            botCol: '#03131C',
+            currentX: 15,
+            next: [0, 1]
+          },
+          {
+            id: 'scottish_cliffs',
+            stage: 2,
+            en: 'SCOT CLIFFS',
+            est: 'ŠOTI KALJUD',
+            enSub: 'STORMY REEFS',
+            sub: 'TORMISED RAHUD',
+            flagId: 'scotland',
+            depth: '48M',
+            quota: 485,
+            danger: 4,
+            preyRatio: 0.41,
+            groves: 5,
+            wrecks: 4,
+            reefs: 6,
+            upwellings: 4,
+            predSpeedMult: 1.16,
+            maxApex: 3,
+            maxRelRatio: 1.74,
+            chaseLimit: 4.3,
+            pearlWaveMult: 1.60,
+            entryHeal: 0,
+            entryPearls: 5,
+            enBonusDesc: 'WOLFFISH LAIR (+5 PRLS & +60% PEARLS)',
+            bonusDesc: 'MERIHUNDID (+5 PÄRLIT & +60% PÄRLEID)',
+            topCol: '#0D3F4E',
+            midCol: '#062733',
+            botCol: '#020F17',
+            currentX: -20,
+            next: [1, 2]
+          }
+        ],
+        [
+          {
+            id: 'shetland_skerries',
+            stage: 3,
+            en: 'SHETLAND',
+            est: 'SHETLANDI KARID',
+            enSub: 'GRANITE ISLES',
+            sub: 'GRANIITSAARED',
+            flagId: 'scotland',
+            depth: '75M',
+            quota: 575,
+            danger: 4,
+            preyRatio: 0.42,
+            groves: 6,
+            wrecks: 5,
+            reefs: 8,
+            upwellings: 5,
+            predSpeedMult: 1.18,
+            maxApex: 3,
+            maxRelRatio: 1.76,
+            chaseLimit: 4.4,
+            pearlWaveMult: 1.40,
+            entryHeal: 2,
+            entryPearls: 3,
+            enBonusDesc: 'TALL GRANITE REEFS (+2 HP & +3 PEARLS)',
+            bonusDesc: 'KÕRGED KALJUKARID (+2 ELU & +3 PÄRLIT)',
+            topCol: '#0B3544',
+            midCol: '#051E2B',
+            botCol: '#020B12',
+            currentX: 16,
+            next: [0]
+          },
+          {
+            id: 'north_current',
+            stage: 3,
+            en: 'NORTH DRIFT',
+            est: 'PÕHJAHOOVUS',
+            enSub: 'OPEN SEA EDGE',
+            sub: 'AVAMERE PIIR',
+            flagId: 'norway',
+            depth: '88M',
+            quota: 595,
+            danger: 5,
+            preyRatio: 0.39,
+            groves: 5,
+            wrecks: 5,
+            reefs: 7,
+            upwellings: 5,
+            predSpeedMult: 1.21,
+            maxApex: 4,
+            maxRelRatio: 1.82,
+            chaseLimit: 4.6,
+            pearlWaveMult: 1.65,
+            entryHeal: 1,
+            entryPearls: 4,
+            enBonusDesc: 'DOGFISH DRIFT (+1 HP & +4 PEARLS)',
+            bonusDesc: 'OGAHAIDE VOOL (+1 ELU & +4 PÄRLIT)',
+            topCol: '#092D3B',
+            midCol: '#041924',
+            botCol: '#01080E',
+            currentX: -18,
+            next: [0]
+          },
+          {
+            id: 'orkney_strait',
+            stage: 3,
+            en: 'ORKNEY STRAIT',
+            est: 'ORKNEY VÄIN',
+            enSub: 'TIDAL STRAIT',
+            sub: 'LOODETE VÄIN',
+            flagId: 'scotland',
+            depth: '82M',
+            quota: 620,
+            danger: 5,
+            preyRatio: 0.36,
+            groves: 4,
+            wrecks: 6,
+            reefs: 6,
+            upwellings: 4,
+            predSpeedMult: 1.24,
+            maxApex: 4,
+            maxRelRatio: 1.85,
+            chaseLimit: 4.8,
+            pearlWaveMult: 1.85,
+            entryHeal: 0,
+            entryPearls: 6,
+            enBonusDesc: 'TRAWLER WRECKS (+6 PRLS & +85% PRLS)',
+            bonusDesc: 'TRAALERID (+6 PÄRLIT & +85% PÄRLEID)',
+            topCol: '#082533',
+            midCol: '#04131D',
+            botCol: '#01060A',
+            currentX: 22,
+            next: [0]
+          }
+        ],
+        [
+          {
+            id: 'seal_reef',
+            stage: 4,
+            en: 'NORTH REEF',
+            est: 'PÕHJARAHU',
+            enSub: 'NORTH SEA DEEP',
+            sub: 'PÕHJAMERE SÜVIK',
+            flagId: 'norway',
+            depth: '110M',
+            quota: 700,
+            danger: 5,
+            preyRatio: 0.40,
+            groves: 4,
+            wrecks: 4,
+            reefs: 6,
+            upwellings: 4,
+            predSpeedMult: 1.20,
+            maxApex: 3,
+            maxRelRatio: 1.78,
+            chaseLimit: 4.6,
+            pearlWaveMult: 1.60,
+            entryHeal: 2,
+            entryPearls: 0,
+            isBossWave: true,
+            enBonusDesc: 'NORTH SEA APEX! (LEVEL 2 BOSS)',
+            bonusDesc: 'PÕHJAMERE TIPPKISKJA! (2. TASEME BOSS)',
+            enSeenBonusDesc: 'GREY SEAL HUNT REEF (LEVEL 2 BOSS!)',
+            seenBonusDesc: 'HALLHÜLGE JAHIRAHU (2. TASEME BOSS!)',
+            topCol: '#0C3240',
+            midCol: '#051A24',
+            botCol: '#01060A',
+            currentX: -8,
+            next: []
+          }
+        ]
+      ]
+    },
+    {
+      index: 2,
+      id: 'atlantic',
+      theme: 'atlantic',
+      en: 'ATLANTIC OCEAN',
+      est: 'ATLANDI OOKEAN',
+      enSub: 'SEAMOUNTS, GULF STREAM & EDDIES',
+      sub: 'VEEALUSED MÄED, GOLFIVOOG & KEERISED',
+      bossId: 'swordfish',
+      enBossName: 'SWORDFISH',
+      bossName: 'MÕÕKKALA',
+      bossClearPearls: 20,
+      mapBandCols: ['#0B2852', '#082145', '#061A38', '#041229', '#020A1A'],
+      stages: [
+        [
+          {
+            id: 'faroe_channel',
+            stage: 0,
+            en: 'FAROE PASS',
+            est: 'FÄÄRI VÄIN',
+            enSub: 'ATLANTIC GATE',
+            sub: 'ATLANDI VÄRAV',
+            flagId: 'denmark',
+            depth: '45M',
+            quota: 330,
+            danger: 3,
+            preyRatio: 0.50,
+            groves: 6,
+            wrecks: 3,
+            seamounts: 4,
+            jetstreams: 2,
+            eddies: 3,
+            predSpeedMult: 1.12,
+            maxApex: 2,
+            maxRelRatio: 1.58,
+            chaseLimit: 3.9,
+            pearlWaveMult: 1.35,
+            entryHeal: 2,
+            entryPearls: 3,
+            enBonusDesc: 'SPIRES & GULF FLOW (+2 HP & +3 PEARLS)',
+            bonusDesc: 'MÄED & GOLFIVOOG (+2 ELU & +3 PÄRLIT)',
+            topCol: '#0F4D8C',
+            midCol: '#082E5E',
+            botCol: '#03132B',
+            currentX: 12,
+            next: [0, 1, 2]
+          }
+        ],
+        [
+          {
+            id: 'gulf_stream',
+            stage: 1,
+            en: 'GULF STREAM',
+            est: 'GOLFIVOOG',
+            enSub: 'WARM JETSTREAM',
+            sub: 'SOE OOKEANIVOOL',
+            flagId: 'ireland',
+            depth: '70M',
+            quota: 430,
+            danger: 4,
+            preyRatio: 0.45,
+            groves: 6,
+            wrecks: 4,
+            seamounts: 6,
+            jetstreams: 3,
+            eddies: 3,
+            predSpeedMult: 1.16,
+            maxApex: 3,
+            maxRelRatio: 1.66,
+            chaseLimit: 4.1,
+            pearlWaveMult: 1.45,
+            entryHeal: 2,
+            entryPearls: 2,
+            enBonusDesc: 'GULF STREAM & SPIRES (+2 HP, +2 PRLS)',
+            bonusDesc: 'GOLFIVOOG & KALJUSAMBAD (+2 ELU, +2 PÄRLIT)',
+            topCol: '#0D4580',
+            midCol: '#072852',
+            botCol: '#031024',
+            currentX: 16,
+            next: [0]
+          },
+          {
+            id: 'irish_shelf',
+            stage: 1,
+            en: 'IRISH SHELF',
+            est: 'IIRI NÕLV',
+            enSub: 'SHELF SLOPE',
+            sub: 'MANDRINÕLV',
+            flagId: 'ireland',
+            depth: '82M',
+            quota: 455,
+            danger: 4,
+            preyRatio: 0.43,
+            groves: 5,
+            wrecks: 3,
+            seamounts: 5,
+            jetstreams: 2,
+            eddies: 4,
+            predSpeedMult: 1.20,
+            maxApex: 3,
+            maxRelRatio: 1.72,
+            chaseLimit: 4.3,
+            pearlWaveMult: 1.60,
+            entryHeal: 1,
+            entryPearls: 4,
+            enBonusDesc: 'HAKE & BONITO ZONE (+1 HP, +4 PEARLS)',
+            bonusDesc: 'HEIKIDE & PELAMIIDIDE ALA (+1 ELU, +4 PÄRL)',
+            topCol: '#0B3E75',
+            midCol: '#06234A',
+            botCol: '#020E20',
+            currentX: -14,
+            next: [0, 1]
+          },
+          {
+            id: 'biscay_edge',
+            stage: 1,
+            en: 'BISCAY EDGE',
+            est: 'BISKAIA SERV',
+            enSub: 'STORMY SEA',
+            sub: 'TORMINE AVAMERI',
+            flagId: 'scotland',
+            depth: '90M',
+            quota: 475,
+            danger: 4,
+            preyRatio: 0.39,
+            groves: 5,
+            wrecks: 4,
+            seamounts: 5,
+            jetstreams: 2,
+            eddies: 5,
+            predSpeedMult: 1.22,
+            maxApex: 3,
+            maxRelRatio: 1.76,
+            chaseLimit: 4.4,
+            pearlWaveMult: 1.75,
+            entryHeal: 0,
+            entryPearls: 6,
+            enBonusDesc: '5 OCEAN EDDIES (+6 PRLS & +75% PRLS)',
+            bonusDesc: '5 MEREKEERIST (+6 PÄRLIT & +75% PÄRLEID)',
+            topCol: '#0A376A',
+            midCol: '#051F42',
+            botCol: '#020C1C',
+            currentX: -16,
+            next: [1]
+          }
+        ],
+        [
+          {
+            id: 'atlantic_ridge',
+            stage: 2,
+            en: 'MID-ATLANTIC',
+            est: 'ATLANDI SELJAK',
+            enSub: 'SEAMOUNT RIDGE',
+            sub: 'VEEALUNE MÄEAHELIK',
+            flagId: 'iceland',
+            depth: '125M',
+            quota: 560,
+            danger: 5,
+            preyRatio: 0.41,
+            groves: 5,
+            wrecks: 4,
+            seamounts: 6,
+            jetstreams: 3,
+            eddies: 4,
+            predSpeedMult: 1.24,
+            maxApex: 4,
+            maxRelRatio: 1.80,
+            chaseLimit: 4.6,
+            pearlWaveMult: 1.70,
+            entryHeal: 2,
+            entryPearls: 4,
+            enBonusDesc: 'TUNA SEAMOUNT RIDGE (+2 HP & +4 PRLS)',
+            bonusDesc: 'TUUNIKALADE MÄEAHELIK (+2 ELU & +4 PÄRLIT)',
+            topCol: '#08305E',
+            midCol: '#041A38',
+            botCol: '#010A17',
+            currentX: 16,
+            next: [0, 1]
+          },
+          {
+            id: 'sunken_fleet',
+            stage: 2,
+            en: 'SUNKEN FLEET',
+            est: 'LAEVAKALMISTU',
+            enSub: 'OCEAN WRECKS',
+            sub: 'ATLANDI VRAGID',
+            flagId: 'ireland',
+            depth: '135M',
+            quota: 585,
+            danger: 5,
+            preyRatio: 0.38,
+            groves: 4,
+            wrecks: 7,
+            seamounts: 5,
+            jetstreams: 3,
+            eddies: 4,
+            predSpeedMult: 1.26,
+            maxApex: 4,
+            maxRelRatio: 1.84,
+            chaseLimit: 4.7,
+            pearlWaveMult: 1.85,
+            entryHeal: 1,
+            entryPearls: 6,
+            enBonusDesc: 'SUNKEN LINERS (+1 HP & +6 PEARLS)',
+            bonusDesc: 'UPPUNUD OOKEANILAEVAD (+1 ELU & +6 PÄRLIT)',
+            topCol: '#072A54',
+            midCol: '#041630',
+            botCol: '#010814',
+            currentX: -20,
+            next: [0, 1]
+          }
+        ],
+        [
+          {
+            id: 'iceland_current',
+            stage: 3,
+            en: 'ICELAND FLOW',
+            est: 'ISLANDI HOOVUS',
+            enSub: 'JET CORRIDOR',
+            sub: 'KIIRVOOLU KORIDOR',
+            flagId: 'iceland',
+            depth: '165M',
+            quota: 670,
+            danger: 5,
+            preyRatio: 0.38,
+            groves: 5,
+            wrecks: 5,
+            seamounts: 6,
+            jetstreams: 3,
+            eddies: 4,
+            predSpeedMult: 1.28,
+            maxApex: 4,
+            maxRelRatio: 1.86,
+            chaseLimit: 4.8,
+            pearlWaveMult: 1.80,
+            entryHeal: 2,
+            entryPearls: 5,
+            enBonusDesc: 'STRONG GULF FLOW (+2 HP & +5 PEARLS)',
+            bonusDesc: 'TUGEV GOLFIVOOG (+2 ELU & +5 PÄRLIT)',
+            topCol: '#06244A',
+            midCol: '#031229',
+            botCol: '#01060F',
+            currentX: -24,
+            next: [0]
+          },
+          {
+            id: 'open_abyss',
+            stage: 3,
+            en: 'OPEN ABYSS',
+            est: 'AVAMERE SÜVIK',
+            enSub: 'SHARK WATERS',
+            sub: 'SINIHAIDE VEEALA',
+            flagId: 'iceland',
+            depth: '185M',
+            quota: 700,
+            danger: 5,
+            preyRatio: 0.35,
+            groves: 4,
+            wrecks: 5,
+            seamounts: 6,
+            jetstreams: 3,
+            eddies: 5,
+            predSpeedMult: 1.32,
+            maxApex: 4,
+            maxRelRatio: 1.90,
+            chaseLimit: 5.0,
+            pearlWaveMult: 2.00,
+            entryHeal: 0,
+            entryPearls: 8,
+            enBonusDesc: 'DOUBLE PEARLS (+8 PEARLS & 2X LUCK)',
+            bonusDesc: 'KAHEKORDSED PÄRLID (+8 PÄRLIT & 2X ÕNN)',
+            topCol: '#051E3F',
+            midCol: '#020F22',
+            botCol: '#00040B',
+            currentX: 22,
+            next: [0]
+          }
+        ],
+        [
+          {
+            id: 'sword_grounds',
+            stage: 4,
+            en: 'ATLANTIC CORE',
+            est: 'ATLANDI SÜDA',
+            enSub: 'OPEN SEA RULER',
+            sub: 'AVAMERE VALITSEJA',
+            flagId: 'iceland',
+            depth: '220M',
+            quota: 800,
+            danger: 5,
+            preyRatio: 0.38,
+            groves: 4,
+            wrecks: 4,
+            seamounts: 5,
+            jetstreams: 2,
+            eddies: 4,
+            predSpeedMult: 1.26,
+            maxApex: 3,
+            maxRelRatio: 1.82,
+            chaseLimit: 4.8,
+            pearlWaveMult: 1.90,
+            entryHeal: 2,
+            entryPearls: 0,
+            isBossWave: true,
+            enBonusDesc: 'ATLANTIC APEX! (LEVEL 3 BOSS)',
+            bonusDesc: 'ATLANDI TIPPKISKJA! (3. TASEME BOSS)',
+            enSeenBonusDesc: 'BAIT BLADE INTO ROCK! (LEVEL 3 BOSS!)',
+            seenBonusDesc: 'MEELITA MÕÕK SAMBASSE! (3. TASEME BOSS!)',
+            topCol: '#051C3A',
+            midCol: '#020D1F',
+            botCol: '#000308',
+            currentX: 10,
+            next: []
+          }
+        ]
+      ]
+    }
   ];
 
-  const PLAYER_LABELS = ['M1', 'M2', 'M3'];
+  // Achievements (spoiler-free, bilingual EN/ET)
+  const ACHIEVEMENTS = [
+    {
+      id: 'first_meal',
+      name: 'FIRST BITE',
+      etName: 'ESIMENE SUUTÄIS',
+      desc: 'EAT YOUR FIRST FISH',
+      etDesc: 'SÖÖ OMA ESIMENE KALA',
+      pearls: 2,
+      check: (s) => (s.totalEaten || 0) >= 1
+    },
+    {
+      id: 'eater_50',
+      name: 'HUNGRY SWIMMER',
+      etName: 'ISUKAS UJUJA',
+      desc: 'EAT 50 FISH IN TOTAL',
+      etDesc: 'SÖÖ KOKKU 50 KALA',
+      pearls: 5,
+      check: (s) => (s.totalEaten || 0) >= 50
+    },
+    {
+      id: 'eater_250',
+      name: 'OCEAN DEVOURER',
+      etName: 'MEREDE ÕGIJA',
+      desc: 'EAT 250 FISH IN TOTAL',
+      etDesc: 'SÖÖ KOKKU 250 KALA',
+      pearls: 12,
+      check: (s) => (s.totalEaten || 0) >= 250
+    },
+    {
+      id: 'size_40',
+      name: 'BIG FISH',
+      etName: 'SUUR KALA',
+      desc: 'GROW TO 40 CM LONG',
+      etDesc: 'KASVA 40 CM PIKKUSEKS',
+      pearls: 5,
+      check: (s) => (s.bestMass || 0) >= 40
+    },
+    {
+      id: 'size_75',
+      name: 'OCEAN GIANT',
+      etName: 'OOKEANI HIIGLANE',
+      desc: 'GROW TO 75 CM LONG',
+      etDesc: 'KASVA 75 CM PIKKUSEKS',
+      pearls: 12,
+      check: (s) => (s.bestMass || 0) >= 75
+    },
+    {
+      id: 'tail_biter',
+      name: 'TAIL HUNTER',
+      etName: 'SABAKÜTT',
+      desc: 'LAND 15 TAIL-BITES IN TOTAL',
+      etDesc: 'TEE KOKKU 15 SABAHAMMUSTUST',
+      pearls: 6,
+      check: (s) => (s.totalTailBites || 0) >= 15
+    },
+    {
+      id: 'collector_fish',
+      name: 'FISH COLLECTOR',
+      etName: 'KALAKOGUJA',
+      desc: 'UNLOCK 4 PLAYABLE FISH',
+      etDesc: 'AVA 4 MÄNGITAVAT KALA',
+      pearls: 8,
+      check: (s) => Object.keys(s.unlockedFish || {}).filter(k => s.unlockedFish[k]).length >= 4
+    },
+    {
+      id: 'collector_palettes',
+      name: 'COLOR MASTER',
+      etName: 'VÄRVIMEISTER',
+      desc: 'UNLOCK 4 COLOR PALETTES',
+      etDesc: 'AVA 4 VÄRVIPALETTI',
+      pearls: 8,
+      check: (s) => Object.keys(s.unlockedPalettes || {}).filter(k => s.unlockedPalettes[k]).length >= 4
+    },
+    {
+      id: 'codex_half',
+      name: 'SEA EXPLORER',
+      etName: 'MEREUURIJA',
+      desc: 'DISCOVER 15 SEA SPECIES',
+      etDesc: 'AVASTA 15 MERELIIKI',
+      pearls: 10,
+      check: (s) => Object.keys(s.discovered || {}).filter(k => s.discovered[k]).length >= 15
+    },
+    {
+      id: 'boss_1',
+      name: 'BALTIC RULER',
+      etName: 'LÄÄNEMERE VALITSEJA',
+      desc: 'DEFEAT LEVEL 1 BOSS',
+      etDesc: 'ALISTA 1. TASEME BOSS',
+      pearls: 10,
+      check: (s) => !!(s.bossesDefeated && s.bossesDefeated.sturgeon)
+    },
+    {
+      id: 'boss_2',
+      name: 'NORTH SEA RULER',
+      etName: 'PÕHJAMERE VALITSEJA',
+      desc: 'DEFEAT LEVEL 2 BOSS',
+      etDesc: 'ALISTA 2. TASEME BOSS',
+      pearls: 15,
+      check: (s) => !!(s.bossesDefeated && s.bossesDefeated.seal)
+    },
+    {
+      id: 'boss_3',
+      name: 'ATLANTIC RULER',
+      etName: 'ATLANDI VALITSEJA',
+      desc: 'DEFEAT LEVEL 3 BOSS',
+      etDesc: 'ALISTA 3. TASEME BOSS',
+      pearls: 25,
+      check: (s) => !!(s.bossesDefeated && s.bossesDefeated.swordfish)
+    }
+  ];
 
-  // Persistent Save State
+  // Persistent Save State (with automatic migration from legacy save key)
   let saveData = loadSave();
+  let currentLang = (saveData.lang === 'en' || saveData.lang === 'et') ? saveData.lang : detectSystemLang();
+  applyDocumentLang();
 
   function loadSave() {
     const fallback = {
+      lang: null,
       pearls: 0,
       totalRuns: 0,
       bestMass: 0,
       victories: 0,
+      totalEaten: 0,
+      totalTailBites: 0,
       upgrades: {},
-      discovered: { herring: true, sprat: true, mysid: true }
+      discovered: { herring: true, sprat: true, mysid: true },
+      seenBosses: {},
+      bossesDefeated: {},
+      unlockedFish: { herring: true },
+      unlockedPalettes: { natural: true },
+      eatenBySpecies: {},
+      achievements: {},
+      selectedFish: 'herring',
+      selectedPalette: 'natural'
     };
     PERM_UPGRADES.forEach(u => { fallback.upgrades[u.id] = 0; });
     try {
-      const raw = localStorage.getItem(SAVE_KEY);
+      const raw = localStorage.getItem(SAVE_KEY) || localStorage.getItem(LEGACY_SAVE_KEY);
       if (!raw) return fallback;
       const parsed = JSON.parse(raw);
       return {
         ...fallback,
         ...parsed,
         upgrades: { ...fallback.upgrades, ...(parsed.upgrades || {}) },
-        discovered: { ...fallback.discovered, ...(parsed.discovered || {}) }
+        discovered: { ...fallback.discovered, ...(parsed.discovered || {}) },
+        seenBosses: { ...fallback.seenBosses, ...(parsed.seenBosses || {}) },
+        bossesDefeated: { ...fallback.bossesDefeated, ...(parsed.bossesDefeated || {}) },
+        unlockedFish: { ...fallback.unlockedFish, ...(parsed.unlockedFish || {}) },
+        unlockedPalettes: { ...fallback.unlockedPalettes, ...(parsed.unlockedPalettes || {}) },
+        eatenBySpecies: { ...fallback.eatenBySpecies, ...(parsed.eatenBySpecies || {}) },
+        achievements: { ...fallback.achievements, ...(parsed.achievements || {}) }
       };
     } catch (_) {
       return fallback;
     }
+  }
+
+  function isBossSeen(bossId) {
+    return !!((saveData.seenBosses && saveData.seenBosses[bossId]) || (saveData.discovered && saveData.discovered[bossId]));
+  }
+
+  function isFishUnlocked(fishId) {
+    return !!(saveData.unlockedFish && saveData.unlockedFish[fishId]);
+  }
+
+  function isPaletteUnlocked(palId) {
+    return !!(saveData.unlockedPalettes && saveData.unlockedPalettes[palId]);
+  }
+
+  function getUnlockedCount(obj) {
+    return Object.keys(obj || {}).filter(k => obj[k]).length;
+  }
+
+  // Live Unlock & Achievement Toast Queue
+  let toastQueue = [];
+  let activeToast = null;
+
+  function pushToast(toast) {
+    toastQueue.push({ ...toast, timer: 3.4, maxTimer: 3.4 });
+  }
+
+  function updateToasts(dt) {
+    if (activeToast) {
+      activeToast.timer -= dt;
+      if (activeToast.timer <= 0) activeToast = null;
+    }
+    if (!activeToast && toastQueue.length > 0) {
+      activeToast = toastQueue.shift();
+    }
+  }
+
+  function checkAchievements() {
+    let changed = false;
+    ACHIEVEMENTS.forEach(ach => {
+      if (saveData.achievements[ach.id]) return;
+      if (ach.check(saveData)) {
+        saveData.achievements[ach.id] = true;
+        saveData.pearls += ach.pearls;
+        changed = true;
+        window.audio.sfxUnlock();
+        pushToast({
+          kind: 'ach',
+          title: L(`ACHIEVEMENT! +${ach.pearls} PEARLS`, `SAAVUTUS! +${ach.pearls} PÄRLIT`),
+          sub: achName(ach),
+          color: PALETTE.SWE_GOLD
+        });
+      }
+    });
+    if (changed) writeSave();
+  }
+
+  // Roll rarity-based playable fish & ocean color palette unlocks when eating a fish!
+  function handleFishEatenUnlocks(species) {
+    saveData.totalEaten = (saveData.totalEaten || 0) + 1;
+    if (!saveData.eatenBySpecies) saveData.eatenBySpecies = {};
+    saveData.eatenBySpecies[species.id] = (saveData.eatenBySpecies[species.id] || 0) + 1;
+    if (species.isBoss) {
+      if (!saveData.bossesDefeated) saveData.bossesDefeated = {};
+      saveData.bossesDefeated[species.id] = true;
+    }
+
+    // 1. Playable Fish Unlock (unlocks after eating unlockEats of that species!)
+    const playable = PLAYABLE_SPECIES.find(ps => ps.id === species.id);
+    if (playable && !isFishUnlocked(playable.id)) {
+      const eatenCnt = saveData.eatenBySpecies[species.id];
+      if (eatenCnt >= (playable.unlockEats || 15)) {
+        saveData.unlockedFish[playable.id] = true;
+        const rInfo = RARITY_INFO[playable.rarity] || RARITY_INFO.common;
+        window.audio.sfxUnlock();
+        pushToast({
+          kind: 'fish',
+          title: L(`NEW FISH! [${rarityLabel(playable.rarity)}]`, `UUS KALA! [${rarityLabel(playable.rarity)}]`),
+          sub: L(`${fishName(playable)} UNLOCKED!`, `${fishName(playable)} AVATUD!`),
+          color: rInfo.color,
+          sprite: playable.sprite
+        });
+      }
+    }
+
+    // 2. Ocean Color Palette Unlock Roll (weighted by rarity; bosses & big fish boost chance!)
+    const lockedPalettes = FISH_PALETTES.filter(pal => !isPaletteUnlocked(pal.id));
+    if (lockedPalettes.length > 0) {
+      const pick = lockedPalettes[Math.floor(Math.random() * lockedPalettes.length)];
+      const mult = species.isBoss ? 4.5 : (species.xp >= 50 ? 1.45 : 1.0);
+      if (Math.random() < pick.dropChance * mult) {
+        saveData.unlockedPalettes[pick.id] = true;
+        const rInfo = RARITY_INFO[pick.rarity] || RARITY_INFO.common;
+        window.audio.sfxUnlock();
+        pushToast({
+          kind: 'palette',
+          title: L(`NEW COLOR! [${rarityLabel(pick.rarity)}]`, `UUS VÄRV! [${rarityLabel(pick.rarity)}]`),
+          sub: palName(pick),
+          color: rInfo.color,
+          swatches: pick.swatches
+        });
+      }
+    }
+
+    writeSave();
+    checkAchievements();
   }
 
   function writeSave() {
@@ -470,6 +1488,7 @@
   let isRotatedLandscape = false;
   let shrinePage = 0;
   let codexPage = 0;
+  let achPage = 0;
 
   function syncViewport() {
     const coarse = !!(window.matchMedia && window.matchMedia('(pointer: coarse)').matches);
@@ -522,8 +1541,7 @@
     dashHeld: false,
     dashId: null
   };
-  let p3MouseMode = false;
-  let crtEnabled = true;
+  let mouseControl = false;
 
   function clientToView(clientX, clientY) {
     const rect = canvas.getBoundingClientRect();
@@ -556,11 +1574,8 @@
     if (code === 'KeyM') {
       window.audio.toggleMute();
     }
-    if (code === 'KeyC' && state !== 'playing') {
-      crtEnabled = !crtEnabled;
-      const wrap = document.getElementById('crt-wrapper');
-      if (wrap) wrap.classList.toggle('crt-on', crtEnabled);
-      window.audio.sfxClick();
+    if (code === 'KeyL') {
+      toggleLang();
     }
   });
 
@@ -718,12 +1733,11 @@
     return false;
   }
 
-  // Game State Machine
+  // Game State Machine (Single-Player)
   let state = 'title';
   let titleCursor = 0;
-  let playerCount = 1;
-  let playerChoices = [0, 1, 2]; // Species index per player
-  let playerSkins = [0, 1, 5];   // Baltic Nation Palette index (P1=Estonia, P2=Native, P3=Sweden)
+  let selectedFishIdx = Math.max(0, PLAYABLE_SPECIES.findIndex(s => s.id === saveData.selectedFish));
+  let selectedPaletteIdx = Math.max(0, FISH_PALETTES.findIndex(p => p.id === saveData.selectedPalette));
   let shrineCursor = 0;
   let draftChoices = [];
   let draftCursor = 0;
@@ -739,7 +1753,10 @@
   let floatTexts = [];
   let shockwaves = [];
   let bubbleClouds = []; // Dash decoy wakes that blind chasing predators!
-  let scenery = { rocks: [], kelps: [], groves: [], wrecks: [], shells: [], bubbles: [], snow: [] };
+  let scenery = {
+    rocks: [], kelps: [], groves: [], wrecks: [], shells: [], bubbles: [], snow: [],
+    reefs: [], upwellings: [], seamounts: [], jetstreams: [], eddies: []
+  };
   let run = {};
   let cam = { x: WORLD_W / 2 - VIEW_W / 2, y: WORLD_H / 2 - VIEW_H / 2, shake: 0 };
   let animClock = 0;
@@ -760,8 +1777,9 @@
     return count;
   }
 
-  // Build Detailed Underwater Baltic Scenery scaled to the chosen Route Node!
-  function generateScenery(zone) {
+  // Build Detailed Underwater Scenery tailored to the active Sea Region & Route Node!
+  function generateScenery(zone, level) {
+    const theme = level ? level.theme : 'baltic';
     scenery.rocks = [];
     scenery.kelps = [];
     scenery.groves = [];
@@ -769,55 +1787,202 @@
     scenery.shells = [];
     scenery.bubbles = [];
     scenery.snow = [];
+    scenery.reefs = [];
+    scenery.upwellings = [];
+    scenery.seamounts = [];
+    scenery.jetstreams = [];
+    scenery.eddies = [];
 
     const groveCount = zone ? zone.groves : 9;
     const wreckCount = zone ? zone.wrecks : 4;
 
-    // Mid-water Stealth Kelp Groves (Fewer groves in deeper, deadlier routes!)
+    // Level 2 (North Sea / Põhjameri): Coastal Granite Skerry Reefs & Tidal Upwelling Currents!
+    if (theme === 'northsea') {
+      const reefCount = (zone && zone.reefs) || 6;
+      const spacing = (WORLD_W - 180) / Math.max(1, reefCount);
+      for (let i = 0; i < reefCount; i++) {
+        const bw = 64 + Math.floor(Math.random() * 44);
+        const bh = 80 + Math.floor(Math.random() * 75);
+        let bx = 90 + i * spacing + (Math.random() - 0.5) * 40;
+        if (Math.abs(bx + bw / 2 - WORLD_W / 2) < 95) {
+          bx += bx < WORLD_W / 2 ? -95 : 95;
+        }
+        scenery.reefs.push({
+          x: Math.max(36, Math.min(WORLD_W - bw - 36, bx)),
+          y: 20,
+          w: bw,
+          h: bh,
+          kind: 'skerry'
+        });
+      }
+      // Mid-water granite reef boulders
+      const midBlocks = zone && zone.isBossWave ? 2 : 3;
+      for (let i = 0; i < midBlocks; i++) {
+        const bw = 54 + Math.floor(Math.random() * 24);
+        const bh = 44 + Math.floor(Math.random() * 22);
+        const bx = i === 0 ? 290 : (i === 1 ? WORLD_W - 350 : WORLD_W / 2 - 220 + (Math.random() < 0.5 ? -140 : 140));
+        const by = 435 + (i % 2) * 135 + (Math.random() - 0.5) * 45;
+        scenery.reefs.push({ x: bx, y: by, w: bw, h: bh, kind: 'boulder' });
+      }
+
+      const upCount = (zone && zone.upwellings) || 4;
+      for (let i = 0; i < upCount; i++) {
+        const gx = 150 + i * Math.floor((WORLD_W - 300) / Math.max(1, upCount - 1)) + (Math.random() - 0.5) * 55;
+        scenery.upwellings.push({
+          x: Math.max(90, Math.min(WORLD_W - 90, gx)),
+          w: 44,
+          strength: 122,
+          phase: Math.random() * Math.PI * 2
+        });
+      }
+    }
+
+    // Level 3 (Atlantic Ocean / Atlandi ookean): Mid-Atlantic Seamount Spires, Gulf Stream Jetstreams & Oceanic Eddies!
+    if (theme === 'atlantic') {
+      const mountCount = (zone && zone.seamounts) || 5;
+      if (zone && zone.isBossWave) {
+        // Symmetric Swordfish Arena seamounts — bait spear charges into rock spires!
+        const arenaCoords = [
+          { x: 260, y: 220, w: 46, h: 175 },
+          { x: WORLD_W - 306, y: 220, w: 46, h: 175 },
+          { x: 430, y: 495, w: 48, h: 170 },
+          { x: WORLD_W - 478, y: 495, w: 48, h: 170 },
+          { x: WORLD_W / 2 - 24, y: 125, w: 48, h: 135 }
+        ];
+        arenaCoords.forEach(p => scenery.seamounts.push({ ...p, ridge: Math.random() * 10 }));
+      } else {
+        const spacing = (WORLD_W - 260) / Math.max(1, mountCount - 1);
+        for (let i = 0; i < mountCount; i++) {
+          const pw = 42 + Math.floor(Math.random() * 18);
+          const ph = 140 + Math.floor(Math.random() * 75);
+          let px = 130 + i * spacing + (Math.random() - 0.5) * 45;
+          let py = (i % 2 === 0 ? 175 : 440) + (Math.random() - 0.5) * 55;
+          if (Math.hypot(px + pw / 2 - WORLD_W / 2, py + ph / 2 - WORLD_H * 0.48) < 135) {
+            py = py < WORLD_H * 0.48 ? 110 : 540;
+          }
+          scenery.seamounts.push({
+            x: Math.max(60, Math.min(WORLD_W - pw - 60, px)),
+            y: Math.max(70, Math.min(WORLD_H - ph - 75, py)),
+            w: pw,
+            h: ph,
+            ridge: Math.random() * 10
+          });
+        }
+      }
+
+      const jsCount = (zone && zone.jetstreams) || 2;
+      const laneYs = jsCount >= 3 ? [165, 420, 650] : [205, 585];
+      for (let i = 0; i < jsCount; i++) {
+        scenery.jetstreams.push({
+          y: laneYs[i % laneYs.length],
+          h: 56,
+          dir: i % 2 === 0 ? 1 : -1,
+          speed: 98 + (run.stageIndex || 0) * 6,
+          phase: Math.random() * 100
+        });
+      }
+
+      const eddyCount = (zone && zone.eddies) || 4;
+      for (let i = 0; i < eddyCount; i++) {
+        const ex = 160 + i * Math.floor((WORLD_W - 320) / Math.max(1, eddyCount - 1)) + (Math.random() - 0.5) * 50;
+        const ey = (i % 2 === 0 ? 320 : 600) + (Math.random() - 0.5) * 55;
+        const cycle = 7.4;
+        scenery.eddies.push({
+          x: Math.max(95, Math.min(WORLD_W - 95, ex)),
+          y: Math.max(140, Math.min(WORLD_H - 120, ey)),
+          r: 46,
+          cycle,
+          timer: (i / Math.max(1, eddyCount)) * cycle,
+          state: 'calm',
+          spinDir: i % 2 === 0 ? 1 : -1
+        });
+      }
+    }
+
+    // Mid-water Stealth Groves (Baltic Bladderwrack / North Sea Laminaria Kelp / Atlantic Sargassum Seaweed)
+    const groveCols = theme === 'northsea'
+      ? [PALETTE.LTU_GREEN, PALETTE.MOSS_GREEN]
+      : (theme === 'atlantic' ? [PALETTE.SWE_TEAL, PALETTE.AMBER] : [PALETTE.LTU_GREEN, PALETTE.SWE_TEAL]);
+
+    const overlapsObstacle = (gx, gy, r) => {
+      for (const ob of scenery.reefs) {
+        if (gx + r > ob.x - 10 && gx - r < ob.x + ob.w + 10 && gy + r > ob.y - 10 && gy - r < ob.y + ob.h + 10) return true;
+      }
+      for (const ob of scenery.seamounts) {
+        if (gx + r > ob.x - 10 && gx - r < ob.x + ob.w + 10 && gy + r > ob.y - 10 && gy - r < ob.y + ob.h + 10) return true;
+      }
+      return false;
+    };
+
     for (let i = 0; i < groveCount; i++) {
       const cols = Math.ceil(groveCount / 2);
       const colIdx = i % cols;
       const rowIdx = Math.floor(i / cols);
       const spacingX = (WORLD_W - 220) / Math.max(1, cols - 1);
+      let gx = 110 + colIdx * spacingX + (Math.random() - 0.5) * 65;
+      let gy = (rowIdx === 0 ? 270 : 555) + (Math.random() - 0.5) * 85;
+      for (let tries = 0; tries < 8 && overlapsObstacle(gx, gy, 36); tries++) {
+        gx = 110 + Math.random() * (WORLD_W - 220);
+        gy = 210 + Math.random() * (WORLD_H - 340);
+      }
       scenery.groves.push({
-        x: 110 + colIdx * spacingX + (Math.random() - 0.5) * 65,
-        y: (rowIdx === 0 ? 235 : 535) + (Math.random() - 0.5) * 95,
+        x: gx,
+        y: gy,
         r: 34,
         phase: Math.random() * Math.PI * 2,
-        col: i % 2 === 0 ? PALETTE.LTU_GREEN : PALETTE.SWE_TEAL
+        col: groveCols[i % groveCols.length],
+        theme
       });
     }
 
-    // Shaded Glacial Erratic Boulders (Rändrahnud)
+    // Seafloor Boulders (Baltic Glacial Boulders / North Sea Granite / Atlantic Dark Slate)
     for (let x = 0; x < WORLD_W; x += 42 + Math.random() * 44) {
+      const mossCol = theme === 'northsea'
+        ? (Math.random() < 0.6 ? PALETTE.MOSS_GREEN : PALETTE.SEAL_GREY)
+        : (theme === 'atlantic'
+          ? (Math.random() < 0.5 ? PALETTE.SWE_TEAL : PALETTE.DEEP_BLUE)
+          : (Math.random() < 0.55 ? PALETTE.LTU_GREEN : PALETTE.DEEP_BLUE));
+      const shadeCol = theme === 'northsea'
+        ? (Math.random() < 0.5 ? PALETTE.SEAL_DARK : '#102B33')
+        : (theme === 'atlantic' ? '#07172E' : (Math.random() < 0.5 ? PALETTE.DARK_NAVY : PALETTE.BLACK));
       scenery.rocks.push({
         x,
         w: 34 + Math.floor(Math.random() * 52),
         h: 16 + Math.floor(Math.random() * 34),
-        moss: Math.random() < 0.55 ? PALETTE.LTU_GREEN : PALETTE.DEEP_BLUE,
-        shade: Math.random() < 0.5 ? PALETTE.DARK_NAVY : PALETTE.BLACK
+        moss: mossCol,
+        shade: shadeCol
       });
     }
 
-    // Sunken Baltic Ship Timber Ribs along the seafloor
+    // Sunken Ships (Baltic Wooden Wrecks / North Sea Steel Trawler Ribs / Atlantic Ocean Wrecks)
     for (let i = 0; i < wreckCount; i++) {
       scenery.wrecks.push({
         x: 120 + i * Math.floor((WORLD_W - 240) / Math.max(1, wreckCount)) + Math.random() * 65,
         ribs: 4 + Math.floor(Math.random() * 3),
-        h: 24 + Math.floor(Math.random() * 14)
+        h: 24 + Math.floor(Math.random() * 14),
+        theme
       });
     }
 
-    // Baltic Seashells & Amber Pebbles
+    // Seafloor Shells & Pebbles
     for (let i = 0; i < 28; i++) {
+      const shCol = theme === 'northsea'
+        ? (i % 3 === 0 ? PALETTE.SAND : PALETTE.SILVER)
+        : (theme === 'atlantic'
+          ? (i % 3 === 0 ? PALETTE.ICE_BLUE : PALETTE.OFF_WHITE)
+          : (i % 4 === 0 ? PALETTE.SWE_GOLD : (i % 2 === 0 ? PALETTE.OFF_WHITE : PALETTE.LAT_CARMINE)));
       scenery.shells.push({
         x: 20 + Math.random() * (WORLD_W - 40),
-        col: i % 4 === 0 ? PALETTE.SWE_GOLD : (i % 2 === 0 ? PALETTE.OFF_WHITE : PALETTE.LAT_CARMINE)
+        col: shCol
       });
     }
 
-    // Multi-species Baltic Seaweed: Bladderwrack (Green/Teal) & Baltic Red Algae (Carmine)
-    const kelpColors = [PALETTE.LTU_GREEN, PALETTE.SWE_TEAL, PALETTE.BLUE, PALETTE.LAT_CARMINE];
+    // Seafloor Seaweed
+    const kelpColors = theme === 'northsea'
+      ? [PALETTE.LTU_GREEN, PALETTE.MOSS_GREEN, PALETTE.SWE_TEAL, PALETTE.UMBER]
+      : (theme === 'atlantic'
+        ? [PALETTE.SWE_TEAL, PALETTE.BLUE, PALETTE.AMBER, PALETTE.LTU_GREEN]
+        : [PALETTE.LTU_GREEN, PALETTE.SWE_TEAL, PALETTE.BLUE, PALETTE.LAT_CARMINE]);
     for (let i = 0; i < 48; i++) {
       scenery.kelps.push({
         x: 24 + Math.random() * (WORLD_W - 48),
@@ -845,14 +2010,83 @@
     }
   }
 
-  // Start a New Roguelite Run -> Opens Baltic Sea Route Map for Stage 1!
+  function getCurrentLevel() {
+    const idx = Math.max(0, Math.min(LEVELS.length - 1, run.levelIndex || 0));
+    return LEVELS[idx];
+  }
+
+  function getCurrentLevelStages() {
+    return getCurrentLevel().stages;
+  }
+
+  // Smooth Solid-Obstacle Collision Push-Out for North Sea Granite Reefs & Atlantic Seamount Spires
+  function resolveObstacleCollision(ent) {
+    const rx = Math.max(7, ent.size * 0.34);
+    const ry = Math.max(5, ent.size * 0.22);
+    const obstacles = scenery.reefs.length ? scenery.reefs : scenery.seamounts;
+    let hitObs = null;
+
+    for (let i = 0; i < obstacles.length; i++) {
+      const ob = obstacles[i];
+      const cx = Math.max(ob.x, Math.min(ent.x, ob.x + ob.w));
+      const cy = Math.max(ob.y, Math.min(ent.y, ob.y + ob.h));
+      const dx = ent.x - cx;
+      const dy = ent.y - cy;
+      const nx = dx / rx;
+      const ny = dy / ry;
+
+      if (nx * nx + ny * ny < 1.0) {
+        hitObs = ob;
+        if (dx === 0 && dy === 0) {
+          const left = ent.x - ob.x;
+          const right = ob.x + ob.w - ent.x;
+          const top = ent.y - ob.y;
+          const bottom = ob.y + ob.h - ent.y;
+          const m = Math.min(left, right, top, bottom);
+          if (m === left) { ent.x = ob.x - rx; if (ent.vx > 0) ent.vx *= -0.35; }
+          else if (m === right) { ent.x = ob.x + ob.w + rx; if (ent.vx < 0) ent.vx *= -0.35; }
+          else if (m === top) { ent.y = ob.y - ry; if (ent.vy > 0) ent.vy *= -0.35; }
+          else { ent.y = ob.y + ob.h + ry; if (ent.vy < 0) ent.vy *= -0.35; }
+        } else {
+          const dist = Math.hypot(nx, ny) || 0.001;
+          const push = 1.02 - dist;
+          ent.x += (nx / dist) * push * rx;
+          ent.y += (ny / dist) * push * ry;
+          if (Math.abs(nx) > Math.abs(ny)) {
+            if ((nx > 0 && ent.vx < 0) || (nx < 0 && ent.vx > 0)) ent.vx *= -0.35;
+          } else {
+            if ((ny > 0 && ent.vy < 0) || (ny < 0 && ent.vy > 0)) ent.vy *= -0.35;
+          }
+        }
+      }
+    }
+    return hitObs;
+  }
+
+  // Start a New Single-Player Run -> Always begins at Level 1 (Läänemeri) and progresses 1 -> 2 -> 3 in order!
   function startNewRun() {
+    // Ensure selected fish & palette are unlocked (fallback to starter if user was browsing locked preview)
+    if (!isFishUnlocked(PLAYABLE_SPECIES[selectedFishIdx].id)) {
+      selectedFishIdx = Math.max(0, PLAYABLE_SPECIES.findIndex(s => s.id === saveData.selectedFish && isFishUnlocked(s.id)));
+      if (!isFishUnlocked(PLAYABLE_SPECIES[selectedFishIdx].id)) selectedFishIdx = 0;
+    }
+    if (!isPaletteUnlocked(FISH_PALETTES[selectedPaletteIdx].id)) {
+      selectedPaletteIdx = Math.max(0, FISH_PALETTES.findIndex(p => p.id === saveData.selectedPalette && isPaletteUnlocked(p.id)));
+      if (!isPaletteUnlocked(FISH_PALETTES[selectedPaletteIdx].id)) selectedPaletteIdx = 0;
+    }
+
+    const spec = PLAYABLE_SPECIES[selectedFishIdx];
+    const skin = FISH_PALETTES[selectedPaletteIdx];
+    saveData.selectedFish = spec.id;
+    saveData.selectedPalette = skin.id;
+
     run = {
+      levelIndex: 0,
       waveIndex: 0,
       stageIndex: 0,
       nodeIndex: 0,
       loopCount: 0,
-      routeHistory: [], // Array of { stage, nodeIndex, id }
+      routeHistory: [],
       availableNodes: [0],
       waveProgress: 0,
       pearlsEarned: 0,
@@ -860,56 +2094,57 @@
       bossSpawned: false,
       bossDefeated: false,
       pearlChanceBonus: 0,
-      bannerTimer: 3.0
+      bannerTimer: 3.2
     };
 
     saveData.totalRuns = (saveData.totalRuns || 0) + 1;
+    saveData.discovered[spec.id] = true;
     writeSave();
 
     const baseSize = 12.0 * (1 + getUpgradeLevel('startSize') * 0.07);
     const baseHearts = 3 + getUpgradeLevel('maxHearts');
+    const maxHp = baseHearts + spec.hpBonus;
 
-    players = [];
-    for (let i = 0; i < playerCount; i++) {
-      const spec = PLAYABLE_SPECIES[playerChoices[i] % PLAYABLE_SPECIES.length];
-      const skin = BALTIC_SKINS[playerSkins[i] % BALTIC_SKINS.length];
-      saveData.discovered[spec.id] = true;
-      const maxHp = baseHearts + spec.hpBonus;
-      players.push({
-        index: i,
-        species: spec,
-        skin: skin,
-        x: WORLD_W / 2 + (i - (playerCount - 1) / 2) * 44,
-        y: WORLD_H / 2,
-        vx: 0,
-        vy: 0,
-        facing: 1,
-        size: baseSize,
-        tier: 1,
-        hp: maxHp,
-        maxHp: maxHp,
-        alive: true,
-        reviveProgress: 0,
-        dashCd: 0,
-        dashMaxCd: 1.55 * spec.dashCdMult * Math.pow(0.94, getUpgradeLevel('hydroDash')),
-        dashTimer: 0,
-        invuln: 1.5,
-        frenzyTimer: 0,
-        chompAnim: 0,
-        eatenCount: 0
-      });
-    }
+    players = [{
+      index: 0,
+      species: spec,
+      skin: skin,
+      x: WORLD_W / 2,
+      y: WORLD_H / 2,
+      vx: 0,
+      vy: 0,
+      facing: 1,
+      size: baseSize,
+      tier: 1,
+      hp: maxHp,
+      maxHp: maxHp,
+      alive: true,
+      dashCd: 0,
+      dashMaxCd: 1.55 * spec.dashCdMult * Math.pow(0.94, getUpgradeLevel('hydroDash')),
+      dashTimer: 0,
+      invuln: 1.5,
+      frenzyTimer: 0,
+      chompAnim: 0,
+      eatenCount: 0
+    }];
 
+    window.audio.setLevel(0);
     openRouteMap(0, [0]);
   }
 
   function openRouteMap(nextStageIdx, allowedNodes) {
-    if (nextStageIdx >= ROUTE_STAGES.length) {
-      // Completed all 5 stages -> Start next Endless Loop+ map at Stage 1!
-      run.loopCount += 1;
+    const stages = getCurrentLevelStages();
+    if (nextStageIdx >= stages.length) {
+      // Completed all 5 stages of current level -> Advance to Next Level (or Endless Loop+ after Level 3!)
+      run.levelIndex = (run.levelIndex || 0) + 1;
+      if (run.levelIndex >= LEVELS.length) {
+        run.levelIndex = 0;
+        run.loopCount += 1;
+      }
       run.routeHistory = [];
       nextStageIdx = 0;
       allowedNodes = [0];
+      window.audio.setLevel(run.levelIndex);
     }
     run.pendingStage = nextStageIdx;
     run.availableNodes = allowedNodes;
@@ -920,22 +2155,25 @@
   }
 
   function getCurrentZone() {
-    const st = Math.min(ROUTE_STAGES.length - 1, run.stageIndex || 0);
-    const stageNodes = ROUTE_STAGES[st];
+    const stages = getCurrentLevelStages();
+    const st = Math.min(stages.length - 1, run.stageIndex || 0);
+    const stageNodes = stages[st];
     return stageNodes[Math.min(stageNodes.length - 1, run.nodeIndex || 0)];
   }
 
   function startWaveNode(stageIdx, nodeIdx) {
     run.stageIndex = stageIdx;
     run.nodeIndex = nodeIdx;
-    run.waveIndex = run.loopCount * ROUTE_STAGES.length + stageIdx;
+    const level = getCurrentLevel();
+    const stages = level.stages;
+    run.waveIndex = (run.loopCount * LEVELS.length + run.levelIndex) * stages.length + stageIdx;
     const zone = getCurrentZone();
 
     run.routeHistory.push({ stage: stageIdx, nodeIndex: nodeIdx, id: zone.id });
     run.waveProgress = 0;
     run.bossSpawned = false;
     run.bossDefeated = false;
-    run.bannerTimer = 3.0;
+    run.bannerTimer = 3.2;
     showMapOverlay = false;
 
     wildFish = [];
@@ -944,7 +2182,7 @@
     floatTexts = [];
     shockwaves = [];
     bubbleClouds = [];
-    generateScenery(zone);
+    generateScenery(zone, level);
 
     // Apply Route Entry Rewards (Pearls & Healing Springs!) + Co-op Revive
     if (zone.entryPearls > 0) {
@@ -952,34 +2190,37 @@
     }
     const healAmt = (stageIdx > 0 ? 1 : 0) + (zone.entryHeal || 0);
 
-    players.forEach((p, i) => {
+    players.forEach(p => {
       if (!p.alive) {
         p.alive = true;
         p.hp = Math.max(1, Math.ceil(p.maxHp * 0.4) + (zone.entryHeal || 0));
       } else if (healAmt > 0) {
         p.hp = Math.min(p.maxHp, p.hp + healAmt);
       }
-      p.reviveProgress = 0;
       p.invuln = 1.6;
-      p.x = WORLD_W / 2 + (i - (playerCount - 1) / 2) * 48;
+      p.x = WORLD_W / 2;
       p.y = WORLD_H * 0.48;
+      resolveObstacleCollision(p);
     });
 
     cam.x = WORLD_W / 2 - VIEW_W / 2;
     cam.y = WORLD_H * 0.48 - VIEW_H / 2;
 
     if (zone.entryPearls > 0 || zone.entryHeal > 0) {
-      const bonusMsg = zone.entryPearls > 0 ? `BOONUS +${zone.entryPearls} PÄRLIT!` : `+${zone.entryHeal} ELU!`;
-      addFloatText(WORLD_W / 2, WORLD_H * 0.42, bonusMsg, PALETTE.SWE_GOLD);
+      const bonusMsg = zone.entryPearls > 0
+        ? L(`BONUS +${zone.entryPearls} PEARLS!`, `BOONUS +${zone.entryPearls} PÄRLIT!`)
+        : L(`+${zone.entryHeal} HP!`, `+${zone.entryHeal} ELU!`);
+      addFloatText(WORLD_W / 2, WORLD_H * 0.48 + 30, bonusMsg, PALETTE.SWE_GOLD);
     }
 
-    const initialCount = 36 + stageIdx * 2 + playerCount * 5;
+    const initialCount = 41 + stageIdx * 2;
     for (let i = 0; i < initialCount; i++) {
       spawnWildFish(true);
     }
 
+    window.audio.setLevel(run.levelIndex);
     if (zone.isBossWave) {
-      spawnBossSturgeon();
+      spawnLevelBoss();
       window.audio.setMode('boss');
       window.audio.sfxBossWarn();
     } else {
@@ -998,49 +2239,52 @@
   function spawnWildFish(anywhere = false) {
     const zone = getCurrentZone();
     const stageIdx = run.stageIndex || 0;
-    const zoneNum = stageIdx + 1;
-    const loopScale = 1 + run.loopCount * 0.35;
+    const lvlIdx = run.levelIndex || 0;
+    const stageNum = stageIdx + 1;
+    const worldScale = 1 + lvlIdx * 0.42 + run.loopCount * 0.55;
     const avgSize = getAvgPlayerSize();
 
-    // Progressive difficulty: prey ratio shrinks & apex cap rises across Stages 1 -> 5!
+    // Regional Wildlife: only spawn fish native to the current sea region (Baltic / North Sea / Atlantic)!
     const effPreyRatio = Math.max(0.32, zone.preyRatio - run.loopCount * 0.04);
     const wantEdible = Math.random() < effPreyRatio;
-    const eligible = WILD_SPECIES.filter(s => !s.isBoss && s.minWave <= zoneNum + run.loopCount);
+    const regionSpecies = WILD_SPECIES.filter(s => !s.isBoss && s.region === lvlIdx);
+    const eligible = regionSpecies.filter(s => s.minWave <= stageNum + run.loopCount);
+    const pool = eligible.length ? eligible : regionSpecies;
 
     let chosen;
     let size;
 
     if (wantEdible) {
-      const ediblePool = eligible.filter(s => s.minSize * loopScale <= avgSize * 0.94);
+      const ediblePool = pool.filter(s => s.minSize * worldScale <= avgSize * 0.94);
       if (ediblePool.length > 0) {
         chosen = ediblePool[Math.floor(Math.random() * ediblePool.length)];
-        const maxAllowed = Math.min(chosen.maxSize * loopScale, avgSize * 0.94);
-        const minAllowed = Math.min(chosen.minSize * loopScale, maxAllowed * 0.72);
+        const maxAllowed = Math.min(chosen.maxSize * worldScale, avgSize * 0.94);
+        const minAllowed = Math.min(chosen.minSize * worldScale, maxAllowed * 0.72);
         size = minAllowed + Math.random() * Math.max(1, maxAllowed - minAllowed);
       } else {
-        chosen = WILD_SPECIES[0];
+        chosen = pool[0];
         size = Math.max(5, avgSize * 0.65);
       }
     } else {
-      // Progressive Predator Scaling by Stage & Route Danger!
+      // Progressive Predator Scaling by Stage, Level & Route Danger!
       const maxApexAllowed = (zone.maxApex || 2) + run.loopCount;
       const currentApexCount = wildFish.filter(f => !f.isBoss && f.size > avgSize * 1.38).length;
-      const allowApex = currentApexCount < maxApexAllowed && Math.random() < (0.18 + stageIdx * 0.05);
+      const allowApex = currentApexCount < maxApexAllowed && Math.random() < (0.18 + stageIdx * 0.05 + lvlIdx * 0.04);
       const rivalCap = 1.25 + stageIdx * 0.045;
       const maxRelRatio = allowApex ? (zone.maxRelRatio || 1.55) : rivalCap;
 
-      const predatorPool = eligible.filter(
-        s => s.maxSize * loopScale >= avgSize * 1.05
+      const predatorPool = pool.filter(
+        s => s.maxSize * worldScale >= avgSize * 1.05
           && s.minSize <= avgSize * maxRelRatio * 1.08
           && s.aggro >= 0.25
       );
       if (predatorPool.length > 0) {
         chosen = predatorPool[Math.floor(Math.random() * predatorPool.length)];
         const minThreat = Math.max(chosen.minSize * 0.9, avgSize * 1.06);
-        const maxThreat = Math.min(chosen.maxSize * loopScale, avgSize * maxRelRatio);
+        const maxThreat = Math.min(chosen.maxSize * worldScale, avgSize * maxRelRatio);
         size = minThreat + Math.random() * Math.max(1.5, maxThreat - minThreat);
       } else {
-        chosen = eligible[Math.min(eligible.length - 1, 4)];
+        chosen = pool[Math.min(pool.length - 1, Math.max(0, pool.length - 2))];
         size = avgSize * (1.07 + Math.random() * 0.22);
       }
     }
@@ -1061,9 +2305,9 @@
 
     const dir = x < WORLD_W / 2 ? 1 : -1;
     const maxHp = Math.max(2, Math.round(size / (11.5 - stageIdx * 0.35)));
-    const spdMult = ( size > avgSize ? (zone.predSpeedMult || 1.0) : 1.0 ) * (1 + run.loopCount * 0.08);
+    const spdMult = (size > avgSize ? (zone.predSpeedMult || 1.0) : 1.0) * (1 + run.loopCount * 0.08);
 
-    wildFish.push({
+    const spawned = {
       species: chosen,
       x,
       y,
@@ -1087,23 +2331,43 @@
       giveUpTimer: 0,
       stunTimer: 0,
       hurtFlash: 0,
+      ventHitCd: 0,
       isBoss: false
-    });
+    };
+    resolveObstacleCollision(spawned);
+    wildFish.push(spawned);
   }
 
-  function spawnBossSturgeon() {
-    run.bossSpawned = true;
-    const bossSpec = WILD_SPECIES.find(s => s.isBoss);
-    const loopScale = 1 + run.loopCount * 0.45;
-    const avgSize = getAvgPlayerSize();
-    const bossSize = Math.max(avgSize * 1.75, 70 * loopScale);
-    const bossHp = (26 + playerCount * 10) * (1 + run.loopCount);
+  // Soft-scaled visual/hitbox radius so giant 120cm+ fish stay readable while visibly bigger than smaller bosses
+  function getVisualSize(size) {
+    return size <= 82 ? size : 82 + (size - 82) * 0.38;
+  }
 
-    wildFish.push({
+  // Boss can be swallowed in ONE BITE only if player genuinely outgrows it (>= 1.05x boss size)!
+  function canSwallowBoss(p, boss) {
+    return !!(p && boss && boss.isBoss && p.size >= boss.size * 1.05);
+  }
+
+  function spawnLevelBoss() {
+    run.bossSpawned = true;
+    const level = getCurrentLevel();
+    const bossSpec = WILD_SPECIES.find(s => s.id === level.bossId) || WILD_SPECIES.find(s => s.isBoss);
+    if (!saveData.seenBosses) saveData.seenBosses = {};
+    saveData.seenBosses[bossSpec.id] = true;
+    writeSave();
+
+    const loopScale = 1 + run.loopCount * 0.25;
+    // Fixed challenging boss sizes per level (not rubber-banded to player) so growth builds can earn one-bite gulps!
+    const baseSizeByLevel = level.index === 2 ? 116 : (level.index === 1 ? 94 : 72);
+    const bossSize = Math.round(baseSizeByLevel * loopScale);
+    const baseHpByLevel = level.index === 2 ? 26 : (level.index === 1 ? 22 : 16);
+    const bossHp = baseHpByLevel * (1 + run.loopCount);
+
+    const boss = {
       species: bossSpec,
-      x: WORLD_W / 2 + 250,
-      y: WORLD_H * 0.5,
-      vx: -40,
+      x: WORLD_W / 2 + 260,
+      y: WORLD_H * 0.48,
+      vx: -46,
       vy: 0,
       facing: -1,
       size: bossSize,
@@ -1111,14 +2375,22 @@
       maxHp: bossHp,
       isHunter: true,
       aiTimer: 1.0,
-      lungeCd: 2.5,
+      lungeCd: 2.0,
       coilTimer: 0,
       lungeTimer: 0,
-      lungeAng: 0,
+      lungeAng: Math.PI,
+      comboLeft: 0,
+      slamCd: 4.8,
+      slamWindup: 0,
+      giveUpTimer: 0,
+      tailBiteCd: 0,
       stunTimer: 0,
       hurtFlash: 0,
+      ventHitCd: 0,
       isBoss: true
-    });
+    };
+    resolveObstacleCollision(boss);
+    wildFish.push(boss);
   }
 
   function spawnParticles(x, y, count, colors, speed = 55) {
@@ -1166,68 +2438,47 @@
     }
   }
 
-  // Read Per-Player Movement & Dash Inputs
-  function getPlayerInput(idx, player) {
+  // Read Single-Player Movement & Dash Inputs (WASD, Arrows, Touch, Optional Mouse, Gamepad)
+  function getPlayerInput(player) {
     let dx = 0;
     let dy = 0;
     let dash = false;
 
-    if (idx === 0) {
-      if (keys['KeyW'] || (playerCount === 1 && keys['ArrowUp'])) dy -= 1;
-      if (keys['KeyS'] || (playerCount === 1 && keys['ArrowDown'])) dy += 1;
-      if (keys['KeyA'] || (playerCount === 1 && keys['ArrowLeft'])) dx -= 1;
-      if (keys['KeyD'] || (playerCount === 1 && keys['ArrowRight'])) dx += 1;
-      if (touchJoy.active && (Math.abs(touchJoy.dx) > 0.01 || Math.abs(touchJoy.dy) > 0.01)) {
-        dx = touchJoy.dx;
-        dy = touchJoy.dy;
+    if (keys['KeyW'] || keys['ArrowUp']) dy -= 1;
+    if (keys['KeyS'] || keys['ArrowDown']) dy += 1;
+    if (keys['KeyA'] || keys['ArrowLeft']) dx -= 1;
+    if (keys['KeyD'] || keys['ArrowRight']) dx += 1;
+    if (touchJoy.active && (Math.abs(touchJoy.dx) > 0.01 || Math.abs(touchJoy.dy) > 0.01)) {
+      dx = touchJoy.dx;
+      dy = touchJoy.dy;
+    }
+    if (justPressed['Space'] || justPressed['ShiftLeft'] || justPressed['ShiftRight'] || justPressed['Enter'] || touchJoy.dashPressed) {
+      dash = true;
+      justPressed['Space'] = false;
+      justPressed['ShiftLeft'] = false;
+      justPressed['ShiftRight'] = false;
+      justPressed['Enter'] = false;
+      touchJoy.dashPressed = false;
+    }
+
+    if (mouseControl && !isTouchDevice && dx === 0 && dy === 0) {
+      const wx = cam.x + mouse.x;
+      const wy = cam.y + mouse.y;
+      const mdx = wx - player.x;
+      const mdy = wy - player.y;
+      const dist = Math.hypot(mdx, mdy);
+      if (dist > 10) {
+        dx = mdx / dist;
+        dy = mdy / dist;
       }
-      if (justPressed['Space'] || justPressed['ShiftLeft'] || touchJoy.dashPressed) {
+      if (mouse.clicked) {
         dash = true;
-        justPressed['Space'] = false;
-        justPressed['ShiftLeft'] = false;
-        touchJoy.dashPressed = false;
-      }
-    } else if (idx === 1) {
-      if (keys['ArrowUp']) dy -= 1;
-      if (keys['ArrowDown']) dy += 1;
-      if (keys['ArrowLeft']) dx -= 1;
-      if (keys['ArrowRight']) dx += 1;
-      if (justPressed['Enter'] || justPressed['ShiftRight'] || justPressed['Slash']) {
-        dash = true;
-        justPressed['Enter'] = false;
-        justPressed['ShiftRight'] = false;
-        justPressed['Slash'] = false;
-      }
-    } else if (idx === 2) {
-      if (keys['KeyI'] || keys['Numpad8']) dy -= 1;
-      if (keys['KeyK'] || keys['Numpad5']) dy += 1;
-      if (keys['KeyJ'] || keys['Numpad4']) dx -= 1;
-      if (keys['KeyL'] || keys['Numpad6']) dx += 1;
-      if (justPressed['KeyU'] || justPressed['KeyO'] || justPressed['Numpad0']) {
-        dash = true;
-        justPressed['KeyU'] = false;
-        justPressed['KeyO'] = false;
-        justPressed['Numpad0'] = false;
-      }
-      if (p3MouseMode && dx === 0 && dy === 0) {
-        const wx = cam.x + mouse.x;
-        const wy = cam.y + mouse.y;
-        const mdx = wx - player.x;
-        const mdy = wy - player.y;
-        const dist = Math.hypot(mdx, mdy);
-        if (dist > 10) {
-          dx = mdx / dist;
-          dy = mdy / dist;
-        }
-        if (mouse.clicked) {
-          dash = true;
-          mouse.clicked = false;
-        }
+        mouse.clicked = false;
       }
     }
 
     const pads = navigator.getGamepads ? navigator.getGamepads() : [];
-    const pad = pads[idx];
+    const pad = pads[0];
     if (pad) {
       const ax = pad.axes[0] || 0;
       const ay = pad.axes[1] || 0;
@@ -1306,9 +2557,56 @@
       return;
     }
 
-    // Dynamic surging currents in deeper Baltic Sea stages!
+    // Dynamic surging currents in deeper sea stages!
+    const level = getCurrentLevel();
     const surgeFactor = (run.stageIndex || 0) >= 2 ? (0.82 + 0.42 * Math.sin(animClock * 0.55)) : 1.0;
     const liveCurrentX = zone.currentX * surgeFactor;
+
+    // Update Level 3 Atlantic Ocean Eddies / Whirlpools (Calm -> Swirling Warning -> Active Vortex!)
+    scenery.eddies.forEach(ed => {
+      const prevState = ed.state;
+      ed.timer = (ed.timer + dt) % ed.cycle;
+      if (ed.timer < 3.8) ed.state = 'calm';
+      else if (ed.timer < 5.2) ed.state = 'warn';
+      else ed.state = 'active';
+
+      if (ed.state === 'active' && prevState !== 'active') {
+        if (Math.abs(ed.x - (cam.x + VIEW_W / 2)) < VIEW_W * 0.85) {
+          window.audio.sfxEddySurge();
+        }
+      }
+      if (ed.state === 'active' && Math.random() < 0.45) {
+        const ang = Math.random() * Math.PI * 2;
+        const rad = ed.r * (0.35 + Math.random() * 0.6);
+        particles.push({
+          x: ed.x + Math.cos(ang) * rad,
+          y: ed.y + Math.sin(ang) * rad,
+          vx: -Math.sin(ang) * 75 * ed.spinDir,
+          vy: Math.cos(ang) * 75 * ed.spinDir,
+          col: Math.random() < 0.55 ? PALETTE.WHITE : PALETTE.ICE_BLUE,
+          life: 0.35 + Math.random() * 0.3,
+          maxLife: 0.65,
+          size: 2
+        });
+      }
+    });
+
+    // Helper: compute regional current boost (North Sea Tidal Upwellings & Atlantic Gulf Stream Jetstreams)
+    const getEnvForce = (x, y) => {
+      let fx = 0;
+      let fy = 0;
+      for (const u of scenery.upwellings) {
+        if (Math.abs(x - u.x) < u.w * 0.52 && y > 48) {
+          fy -= u.strength;
+        }
+      }
+      for (const js of scenery.jetstreams) {
+        if (y >= js.y - js.h * 0.5 && y <= js.y + js.h * 0.5) {
+          fx += js.dir * js.speed;
+        }
+      }
+      return { fx, fy };
+    };
 
     scenery.bubbles.forEach(b => {
       b.y -= b.spd * dt;
@@ -1329,31 +2627,9 @@
     const alivePlayers = players.filter(p => p.alive);
     const hasSchoolAura = (run.schooling || 0) > 0;
 
-    // Update Players
+    // Update Player (Single-Player)
     players.forEach(p => {
-      if (!p.alive) {
-        p.y += Math.sin(animClock * 3 + p.index) * 8 * dt;
-        let beingRevived = false;
-        alivePlayers.forEach(ally => {
-          if (Math.hypot(ally.x - p.x, ally.y - p.y) < 28 + ally.size * 0.45) {
-            beingRevived = true;
-            p.reviveProgress += dt * 0.55;
-          }
-        });
-        if (!beingRevived) {
-          p.reviveProgress = Math.max(0, p.reviveProgress - dt * 0.25);
-        }
-        if (p.reviveProgress >= 1) {
-          p.alive = true;
-          p.hp = Math.max(1, Math.ceil(p.maxHp * 0.4));
-          p.reviveProgress = 0;
-          p.invuln = 1.8;
-          window.audio.sfxRevive();
-          spawnParticles(p.x, p.y, 16, [PALETTE.WHITE, PALETTE.ICE_BLUE, PALETTE.BLUE], 75);
-          addFloatText(p.x, p.y - 14, `${PLAYER_LABELS[p.index]} PÄÄSTETUD!`, PALETTE.WHITE);
-        }
-        return;
-      }
+      if (!p.alive) return;
 
       if (p.dashCd > 0) p.dashCd = Math.max(0, p.dashCd - dt);
       if (p.dashTimer > 0) p.dashTimer = Math.max(0, p.dashTimer - dt);
@@ -1361,8 +2637,8 @@
       if (p.frenzyTimer > 0) p.frenzyTimer = Math.max(0, p.frenzyTimer - dt);
       if (p.chompAnim > 0) p.chompAnim = Math.max(0, p.chompAnim - dt * 5);
 
-      const inp = getPlayerInput(p.index, p);
-      if (Math.abs(inp.dx) > 0.08) {
+      const inp = getPlayerInput(p);
+      if (p.dashTimer <= 0 && Math.abs(inp.dx) > 0.08) {
         p.facing = inp.dx >= 0 ? 1 : -1;
       }
 
@@ -1371,11 +2647,15 @@
       if (p.frenzyTimer > 0) speed *= 1.20 + (run.frenzy - 1) * 0.07;
       if (hasSchoolAura) speed *= 1 + run.schooling * 0.08;
 
-      if (inp.dash && p.dashCd <= 0) {
+      if (inp.dash && p.dashCd <= 0 && p.dashTimer <= 0) {
         p.dashCd = p.dashMaxCd;
         p.dashTimer = 0.22;
-        const dashDirX = (inp.dx === 0 && inp.dy === 0) ? p.facing : inp.dx;
-        const dashDirY = (inp.dx === 0 && inp.dy === 0) ? 0 : inp.dy;
+        const inpLen = Math.hypot(inp.dx, inp.dy);
+        const dashDirX = inpLen > 0.01 ? (inp.dx / inpLen) : p.facing;
+        const dashDirY = inpLen > 0.01 ? (inp.dy / inpLen) : 0;
+        if (Math.abs(dashDirX) > 0.08) {
+          p.facing = dashDirX >= 0 ? 1 : -1;
+        }
         const dashBoost = 228 * (1 + getUpgradeLevel('hydroDash') * 0.05);
         const wakeX = p.x - dashDirX * p.size * 0.35;
         const wakeY = p.y - dashDirY * p.size * 0.35;
@@ -1438,12 +2718,49 @@
         p.vy *= Math.pow(0.25, dt);
       } else {
         const accel = 9.2;
-        p.vx += (inp.dx * speed + liveCurrentX * 0.38 - p.vx) * Math.min(1, accel * dt);
-        p.vy += (inp.dy * speed - p.vy) * Math.min(1, accel * dt);
+        const env = getEnvForce(p.x, p.y);
+        p.vx += (inp.dx * speed + liveCurrentX * 0.38 + env.fx * 0.72 - p.vx) * Math.min(1, accel * dt);
+        p.vy += (inp.dy * speed + env.fy * 0.78 - p.vy) * Math.min(1, accel * dt);
       }
 
       p.x += p.vx * dt;
       p.y += p.vy * dt;
+
+      // Solid Level Obstacles (North Sea Granite Reefs / Atlantic Seamount Spires)
+      const pHitObs = resolveObstacleCollision(p);
+      if (pHitObs && p.dashTimer > 0) {
+        p.dashTimer = 0;
+      }
+
+      // Level 3 Atlantic Ocean Eddy / Whirlpool Vortex
+      for (const ed of scenery.eddies) {
+        if (ed.state !== 'active') continue;
+        const d = Math.hypot(p.x - ed.x, p.y - ed.y);
+        if (d < ed.r * 1.35) {
+          const ang = Math.atan2(p.y - ed.y, p.x - ed.x);
+          // Tangential swirl + gentle outward fling from core (never bend an active dash!)
+          if (p.dashTimer <= 0) {
+            p.vx += (-Math.sin(ang) * 185 * ed.spinDir + Math.cos(ang) * 55) * dt;
+            p.vy += (Math.cos(ang) * 185 * ed.spinDir + Math.sin(ang) * 55) * dt;
+          }
+          if (d < ed.r * 0.58 && p.invuln <= 0) {
+            p.hp = Math.max(0, p.hp - 1);
+            p.dashTimer = 0;
+            p.invuln = 1.25;
+            p.vx = Math.cos(ang) * 165;
+            p.vy = Math.sin(ang) * 165;
+            cam.shake = Math.max(cam.shake, 4.5);
+            window.audio.sfxHurt();
+            spawnParticles(p.x, p.y, 12, [PALETTE.WHITE, PALETTE.ICE_BLUE, PALETTE.BRIGHT_BLUE], 80);
+            addFloatText(p.x, p.y - 12, L('EDDY! -1 HP', 'KEERIS! -1 ELU'), PALETTE.ICE_BLUE);
+            if (p.hp <= 0) {
+              p.alive = false;
+              window.audio.sfxDeath();
+              addFloatText(p.x, p.y - 22, L('SWALLOWED BY EDDY!', 'KEERIS NEELAS SIND!'), PALETTE.WHITE);
+            }
+          }
+        }
+      }
 
       const padX = p.size * 0.52;
       const padY = p.size * 0.34;
@@ -1460,8 +2777,8 @@
         bubbleClouds.splice(i, 1);
       } else {
         wildFish.forEach(wf => {
-          if (!wf.isBoss && (wf.giveUpTimer || 0) <= 0 && Math.hypot(wf.x - bc.x, wf.y - bc.y) < bc.r + wf.size * 0.25) {
-            wf.giveUpTimer = 2.6;
+          if ((wf.giveUpTimer || 0) <= 0 && wf.lungeTimer <= 0 && wf.coilTimer <= 0 && Math.hypot(wf.x - bc.x, wf.y - bc.y) < bc.r + wf.size * 0.25) {
+            wf.giveUpTimer = wf.isBoss ? 1.0 : 2.6;
             wf.chaseTime = 0;
             wf.coilTimer = 0;
             wf.lungeTimer = 0;
@@ -1470,25 +2787,17 @@
       }
     }
 
-    // Camera follow & co-op soft screen tether
+    // Camera follow
     const activeAlive = players.filter(p => p.alive);
     if (activeAlive.length > 0) {
-      const cx = activeAlive.reduce((s, p) => s + p.x, 0) / activeAlive.length;
-      const cy = activeAlive.reduce((s, p) => s + p.y, 0) / activeAlive.length;
-      const targetCamX = Math.max(0, Math.min(WORLD_W - VIEW_W, cx - VIEW_W / 2));
-      const targetCamY = Math.max(0, Math.min(WORLD_H - VIEW_H, cy - VIEW_H / 2));
+      const p0 = activeAlive[0];
+      const targetCamX = Math.max(0, Math.min(WORLD_W - VIEW_W, p0.x - VIEW_W / 2));
+      const targetCamY = Math.max(0, Math.min(WORLD_H - VIEW_H, p0.y - VIEW_H / 2));
       cam.x += (targetCamX - cam.x) * Math.min(1, 7 * dt);
       cam.y += (targetCamY - cam.y) * Math.min(1, 7 * dt);
-
-      if (playerCount > 1) {
-        players.forEach(p => {
-          p.x = Math.max(cam.x + 16, Math.min(cam.x + VIEW_W - 16, p.x));
-          p.y = Math.max(cam.y + 24, Math.min(cam.y + VIEW_H - 16, p.y));
-        });
-      }
     }
 
-    const targetPop = 36 + playerCount * 5;
+    const targetPop = 41;
     if (wildFish.length < targetPop && Math.random() < 0.16) {
       spawnWildFish(false);
     }
@@ -1498,13 +2807,17 @@
       const wf = wildFish[i];
       if (wf.hurtFlash > 0) wf.hurtFlash = Math.max(0, wf.hurtFlash - dt);
       if (wf.lungeCd > 0) wf.lungeCd = Math.max(0, wf.lungeCd - dt);
+      if (wf.slamCd > 0) wf.slamCd = Math.max(0, wf.slamCd - dt);
       if (wf.giveUpTimer > 0) wf.giveUpTimer = Math.max(0, wf.giveUpTimer - dt);
+      if (wf.tailBiteCd > 0) wf.tailBiteCd = Math.max(0, wf.tailBiteCd - dt);
       if (wf.satietyTimer > 0) wf.satietyTimer = Math.max(0, wf.satietyTimer - dt);
+      if (wf.ventHitCd > 0) wf.ventHitCd = Math.max(0, wf.ventHitCd - dt);
 
       if (wf.stunTimer > 0) {
         wf.stunTimer = Math.max(0, wf.stunTimer - dt);
         wf.coilTimer = 0;
         wf.lungeTimer = 0;
+        wf.slamWindup = 0;
         wf.vx *= Math.pow(0.1, dt);
         wf.vy *= Math.pow(0.1, dt);
       } else {
@@ -1523,66 +2836,163 @@
           }
         });
 
-        // Mysid shrimp gentle magnet pull
+        // Tiny crustacean prey (Mysid / North Sea Shrimp / Atlantic Krill) gentle magnet pull
         const magLvl = getUpgradeLevel('magnet');
-        if (wf.species.id === 'mysid' && nearest && magLvl > 0 && nearDist < 24 + magLvl * 20) {
+        if (wf.species.isTinyPrey && nearest && magLvl > 0 && nearDist < 24 + magLvl * 20) {
           wf.x += ((nearest.x - wf.x) / Math.max(1, nearDist)) * (48 + magLvl * 14) * dt;
           wf.y += ((nearest.y - wf.y) / Math.max(1, nearDist)) * (48 + magLvl * 14) * dt;
         }
 
-        // Handle Active Ambush Coil -> Short Telegraphed Lunge -> Overshoot Fatigue!
-        if (wf.coilTimer > 0) {
+        const dashBehind = nearest && nearest.dashTimer > 0 && nearDist < 115 && wf.facing * (nearest.x - wf.x) < 0;
+
+        // Boss 2 (Seal) Flipper Wave-Slam Shockwave Windup -> Release!
+        if (wf.slamWindup > 0) {
+          wf.slamWindup -= dt;
+          wf.vx *= Math.pow(0.05, dt);
+          wf.vy *= Math.pow(0.05, dt);
+          if (wf.slamWindup <= 0) {
+            const blastR = 115;
+            shockwaves.push({ x: wf.x, y: wf.y, r: 14, maxR: blastR, life: 0.38, col: PALETTE.ICE_BLUE });
+            window.audio.sfxSealSlam();
+            cam.shake = Math.max(cam.shake, 5.5);
+            spawnParticles(wf.x, wf.y, 22, [PALETTE.WHITE, PALETTE.ICE_BLUE, PALETTE.BRIGHT_BLUE], 115);
+            activeAlive.forEach(p => {
+              const pd = Math.hypot(p.x - wf.x, p.y - wf.y);
+              if (pd < blastR) {
+                const pa = Math.atan2(p.y - wf.y, p.x - wf.x);
+                p.vx = Math.cos(pa) * 205;
+                p.vy = Math.sin(pa) * 205;
+                if (pd < 58 && p.invuln <= 0) {
+                  p.hp = Math.max(0, p.hp - 1);
+                  p.invuln = 1.25;
+                  window.audio.sfxHurt();
+                  addFloatText(p.x, p.y - 12, L('WAVE SLAM! -1 HP', 'LAINELÖÖK! -1 ELU'), PALETTE.ICE_BLUE);
+                  if (p.hp <= 0) {
+                    p.alive = false;
+                    window.audio.sfxDeath();
+                    addFloatText(p.x, p.y - 22, L('DEFEATED!', 'SIND ALISTATI!'), PALETTE.WHITE);
+                  }
+                }
+              }
+            });
+            wf.giveUpTimer = 0.75; // Brief opening for players to counter-bite!
+          }
+        } else if (wf.coilTimer > 0) {
+          // Handle Active Ambush Coil -> Telegraphed Lunge (unique per Boss!)
           wf.coilTimer -= dt;
           wf.vx *= Math.pow(0.06, dt);
           wf.vy *= Math.pow(0.06, dt);
-          // Do not perfectly re-aim during last 0.12s so player side-steps dodge cleanly!
-          if (nearest && wf.coilTimer > 0.12 && !nearest.hidden) {
+          const lockHold = wf.isBoss ? 0.22 : 0.12;
+          if (nearest && wf.coilTimer > lockHold && !nearest.hidden && !dashBehind) {
             wf.lungeAng = Math.atan2(nearest.y - wf.y, nearest.x - wf.x);
             wf.facing = Math.cos(wf.lungeAng) >= 0 ? 1 : -1;
           }
           if (wf.coilTimer <= 0) {
-            wf.lungeTimer = wf.isBoss ? 0.54 : 0.34;
-            const burst = wf.species.lungeSpd * (wf.isBoss && wf.hp < wf.maxHp * 0.5 ? 1.14 : 1.0);
+            const isSword = wf.species.id === 'swordfish';
+            const isSeal = wf.species.id === 'seal';
+            const enraged = wf.isBoss && wf.hp < wf.maxHp * 0.55;
+            wf.lungeTimer = isSword ? 0.62 : (isSeal ? 0.44 : (wf.isBoss ? 0.60 : 0.34));
+            const burst = wf.species.lungeSpd * (enraged ? (isSword ? 1.15 : 1.12) : 1.0);
             wf.vx = Math.cos(wf.lungeAng) * burst;
             wf.vy = Math.sin(wf.lungeAng) * burst;
-            wf.facing = wf.vx >= 0 ? 1 : -1;
-            spawnParticles(wf.x - wf.facing * wf.size * 0.4, wf.y, 7, [PALETTE.WHITE, PALETTE.ICE_BLUE], 55);
+            if (Math.abs(Math.cos(wf.lungeAng)) > 0.05) {
+              wf.facing = Math.cos(wf.lungeAng) >= 0 ? 1 : -1;
+            }
+            if (isSword) {
+              window.audio.sfxSwordCharge();
+              spawnParticles(wf.x - wf.facing * wf.size * 0.45, wf.y, 14, [PALETTE.WHITE, PALETTE.SWE_GOLD, PALETTE.ICE_BLUE], 90);
+            } else {
+              spawnParticles(wf.x - wf.facing * wf.size * 0.4, wf.y, 7, [PALETTE.WHITE, PALETTE.ICE_BLUE], 55);
+            }
           }
         } else if (wf.lungeTimer > 0) {
+          // Locked straight-line dash: fish & bosses never curve or reverse direction mid-lunge
           wf.lungeTimer -= dt;
-          if (Math.random() < 0.35) {
+          if (Math.random() < (wf.species.id === 'swordfish' ? 0.7 : 0.35)) {
             particles.push({
               x: wf.x - wf.facing * wf.size * 0.35,
               y: wf.y + (Math.random() - 0.5) * 6,
               vx: -wf.vx * 0.15,
               vy: -6,
-              col: PALETTE.ICE_BLUE,
-              life: 0.2,
-              maxLife: 0.2,
+              col: wf.species.id === 'swordfish' ? PALETTE.SWE_GOLD : PALETTE.ICE_BLUE,
+              life: 0.22,
+              maxLife: 0.22,
               size: 2
             });
           }
-          // When a non-boss predator misses a lunge, it gets winded & loses lock!
-          if (wf.lungeTimer <= 0 && !wf.isBoss) {
-            wf.giveUpTimer = 2.4;
-            wf.chaseTime = 0;
-            wf.vx *= 0.55;
-            wf.vy *= 0.55;
+          // End of Lunge: check boss combo chains or winded recovery (leaves tail exposed!)
+          if (wf.lungeTimer <= 0) {
+            const enraged = wf.isBoss && wf.hp < wf.maxHp * 0.55;
+            if (wf.isBoss && (wf.comboLeft || 0) > 0 && nearest && !nearest.hidden) {
+              wf.comboLeft -= 1;
+              wf.coilTimer = wf.species.id === 'swordfish' ? 0.38 : 0.28;
+              wf.lungeAng = Math.atan2(nearest.y - wf.y, nearest.x - wf.x);
+              wf.facing = Math.cos(wf.lungeAng) >= 0 ? 1 : -1;
+              window.audio.sfxPredatorLunge();
+            } else if (wf.isBoss) {
+              // Boss overshoots and pauses winded — prime window for player tail-strikes!
+              wf.giveUpTimer = wf.species.id === 'sturgeon'
+                ? (enraged ? 1.35 : 1.70)
+                : (wf.species.id === 'swordfish' ? 1.35 : 1.25);
+              wf.vx *= 0.32;
+              wf.vy *= 0.32;
+            } else {
+              wf.giveUpTimer = 2.4;
+              wf.chaseTime = 0;
+              wf.vx *= 0.55;
+              wf.vy *= 0.55;
+            }
           }
         } else if (wf.isBoss && nearest) {
-          const enraged = wf.hp < wf.maxHp * 0.5;
-          if (wf.lungeCd <= 0 && nearDist < 240 && !nearest.hidden) {
-            wf.coilTimer = enraged ? 0.32 : 0.40;
-            wf.lungeCd = enraged ? 2.6 : 3.5;
+          const enraged = wf.hp < wf.maxHp * 0.55;
+          const bossId = wf.species.id;
+
+          if (canSwallowBoss(nearest, wf) && nearDist < 240) {
+            // Player outgrew the boss! Boss tries to evade being swallowed whole!
+            const fleeAng = Math.atan2(wf.y - nearest.y, wf.x - nearest.x);
+            const fleeSpd = wf.species.speed * 1.12;
+            wf.vx += (Math.cos(fleeAng) * fleeSpd - wf.vx) * 2.6 * dt;
+            wf.vy += (Math.sin(fleeAng) * fleeSpd - wf.vy) * 2.6 * dt;
+            if (Math.abs(wf.vx) > 8) wf.facing = wf.vx >= 0 ? 1 : -1;
+          } else if (wf.giveUpTimer > 0) {
+            // Exhausted post-lunge glide: keeps facing direction so player can cleanly strike its tail!
+            wf.vx *= Math.pow(0.18, dt);
+            wf.vy *= Math.pow(0.18, dt);
+          } else if (bossId === 'seal' && wf.slamCd <= 0 && nearDist < 125 && !nearest.hidden) {
+            // Seal Boss Attack: Flipper Wave-Slam Radial Shockwave!
+            wf.slamWindup = enraged ? 0.56 : 0.68;
+            wf.slamCd = enraged ? 4.2 : 5.6;
+            window.audio.sfxPredatorLunge();
+          } else if (wf.lungeCd <= 0 && !dashBehind && nearDist < (bossId === 'swordfish' ? 320 : 255) && !nearest.hidden) {
+            if (bossId === 'swordfish') {
+              wf.coilTimer = enraged ? 0.46 : 0.62;
+              wf.lungeCd = enraged ? 2.8 : 3.6;
+              wf.comboLeft = enraged ? 2 : 1;
+            } else if (bossId === 'seal') {
+              wf.coilTimer = enraged ? 0.30 : 0.38;
+              wf.lungeCd = enraged ? 2.5 : 3.3;
+              wf.comboLeft = enraged ? 1 : 0;
+            } else {
+              // Hiidtuur charges frequently so players reliably get telegraphed dodge -> tail-strike openings!
+              wf.coilTimer = enraged ? 0.38 : 0.48;
+              wf.lungeCd = enraged ? 2.2 : 2.7;
+              wf.comboLeft = 0;
+            }
             wf.lungeAng = Math.atan2(nearest.y - wf.y, nearest.x - wf.x);
             wf.facing = Math.cos(wf.lungeAng) >= 0 ? 1 : -1;
             window.audio.sfxPredatorLunge();
           } else {
+            // Heavy bosses have realistic turning inertia so nimble players can out-flank their tail!
             const ang = Math.atan2(nearest.y - wf.y, nearest.x - wf.x);
-            const chaseSpd = wf.species.speed * (enraged ? 1.15 : 0.98);
-            wf.vx += (Math.cos(ang) * chaseSpd - wf.vx) * 2.0 * dt;
-            wf.vy += (Math.sin(ang) * chaseSpd - wf.vy) * 2.0 * dt;
-            wf.facing = wf.vx >= 0 ? 1 : -1;
+            const chaseSpd = wf.species.speed * (bossId === 'sturgeon' ? (enraged ? 0.96 : 0.84) : (enraged ? 1.12 : 0.96));
+            const swoopY = bossId === 'seal' ? Math.sin(animClock * 4.2) * 32 : 0;
+            const steer = bossId === 'sturgeon' ? 1.10 : (bossId === 'seal' ? 2.4 : 2.1);
+            wf.vx += (Math.cos(ang) * chaseSpd - wf.vx) * steer * dt;
+            wf.vy += (Math.sin(ang) * chaseSpd + swoopY - wf.vy) * steer * dt;
+            // Only flip boss facing once momentum clearly crosses zero (prevents instant 180-degree snap!)
+            if (!dashBehind && Math.abs(wf.vx) > (bossId === 'sturgeon' ? 18 : 10)) {
+              wf.facing = wf.vx >= 0 ? 1 : -1;
+            }
           }
         } else if (nearest) {
           // Scan nearby wild fish so AI predators also threaten/distract each other!
@@ -1590,7 +3000,7 @@
           let wildThreatDist = 78;
           let wildPrey = null;
           let wildPreyDist = 86;
-          if (!wf.isBoss && wf.species.id !== 'mysid') {
+          if (!wf.isBoss && !wf.species.isTinyPrey) {
             for (let k = 0; k < wildFish.length; k++) {
               const other = wildFish[k];
               if (other === wf) continue;
@@ -1603,7 +3013,7 @@
                 (wf.satietyTimer || 0) <= 0 &&
                 (wf.wildMeals || 0) < 2 &&
                 !other.isBoss &&
-                other.species.id !== 'mysid' &&
+                !other.species.isTinyPrey &&
                 other.size <= wf.size * 0.78 &&
                 wd < wildPreyDist &&
                 wf.facing * (other.x - wf.x) > -8
@@ -1626,7 +3036,7 @@
             const ang = Math.atan2(wf.y - wildThreat.y, wf.x - wildThreat.x);
             wf.vx += (Math.cos(ang) * wf.species.speed * 1.10 - wf.vx) * 3.0 * dt;
             wf.vy += (Math.sin(ang) * wf.species.speed * 0.95 - wf.vy) * 3.0 * dt;
-          } else if (canBeEaten && nearDist < 120 && wf.species.id !== 'mysid') {
+          } else if (canBeEaten && nearDist < 120 && !wf.species.isTinyPrey) {
             const ang = Math.atan2(wf.y - nearest.y, wf.x - nearest.x);
             wf.vx += (Math.cos(ang) * wf.species.speed * 1.12 - wf.vx) * 3.2 * dt;
             wf.vy += (Math.sin(ang) * wf.species.speed * 0.96 - wf.vy) * 3.2 * dt;
@@ -1668,7 +3078,7 @@
             wf.chaseTime = Math.max(0, (wf.chaseTime || 0) - dt * 1.5);
             if (wf.aiTimer <= 0) {
               wf.aiTimer = 1.2 + Math.random() * 2.0;
-              const dir = Math.random() < 0.2 ? -wf.facing : wf.facing;
+              const dir = (!dashBehind && Math.random() < 0.2) ? -wf.facing : wf.facing;
               wf.vx = dir * wf.species.speed * (0.7 + Math.random() * 0.45);
               wf.vy = (Math.random() - 0.5) * wf.species.speed * 0.50;
             }
@@ -1676,16 +3086,106 @@
         }
       }
 
-      if (wf.coilTimer <= 0 && Math.abs(wf.vx) > 2) wf.facing = wf.vx >= 0 ? 1 : -1;
-      wf.x += (wf.vx + liveCurrentX * 0.28) * dt;
-      wf.y += wf.vy * dt;
+      const playerDashingBehind = activeAlive.some(p => p.dashTimer > 0 && Math.hypot(p.x - wf.x, p.y - wf.y) < 115 && wf.facing * (p.x - wf.x) < 0);
+      if (wf.coilTimer <= 0 && wf.lungeTimer <= 0 && !playerDashingBehind && !(wf.isBoss && wf.giveUpTimer > 0) && Math.abs(wf.vx) > (wf.isBoss ? 14 : 2)) {
+        wf.facing = wf.vx >= 0 ? 1 : -1;
+      }
+      if (wf.lungeTimer > 0) {
+        wf.x += wf.vx * dt;
+        wf.y += wf.vy * dt;
+      } else {
+        const wfEnv = getEnvForce(wf.x, wf.y);
+        const envScale = wf.isBoss ? 0.25 : 0.58;
+        wf.x += (wf.vx + liveCurrentX * 0.28 + wfEnv.fx * envScale) * dt;
+        wf.y += (wf.vy + wfEnv.fy * envScale) * dt;
+      }
+
+      // Solid Level Obstacles for Wild Fish & Bosses (Granite Reef Bonk & Swordfish Seamount Impale!)
+      const wasLunging = wf.lungeTimer > 0;
+      const hitObs = resolveObstacleCollision(wf);
+      if (hitObs && wasLunging) {
+        if (wf.species.id === 'swordfish') {
+          wf.stunTimer = 1.25;
+          wf.lungeTimer = 0;
+          wf.comboLeft = 0;
+          wf.vx = 0;
+          wf.vy = 0;
+          cam.shake = Math.max(cam.shake, 6.5);
+          window.audio.sfxRockBonk();
+          spawnParticles(wf.x + wf.facing * wf.size * 0.4, wf.y, 18, [PALETTE.SWE_GOLD, PALETTE.WHITE, PALETTE.SILVER], 95);
+          addFloatText(wf.x, wf.y - 18, L('BLADE STUCK!', 'MÕÕK KINNI!'), PALETTE.SWE_GOLD);
+        } else if (wf.species.id === 'seal') {
+          wf.stunTimer = 0.50;
+          wf.lungeTimer = 0;
+          wf.comboLeft = 0;
+          cam.shake = Math.max(cam.shake, 4.0);
+          window.audio.sfxRockBonk();
+          spawnParticles(wf.x, wf.y, 14, [PALETTE.WHITE, PALETTE.SILVER], 80);
+          addFloatText(wf.x, wf.y - 16, L('ROCK BONK!', 'KIVIPÕRGE!'), PALETTE.ICE_BLUE);
+        } else {
+          wf.stunTimer = 0.60;
+          wf.lungeTimer = 0;
+          wf.giveUpTimer = 2.2;
+          spawnParticles(wf.x, wf.y, 8, [PALETTE.WHITE, PALETTE.SILVER], 60);
+        }
+      }
+
+      // Level 3 Atlantic Ocean Eddy affects Wild Fish & Bosses too!
+      let eddyKilled = false;
+      for (const ed of scenery.eddies) {
+        if (ed.state !== 'active') continue;
+        const d = Math.hypot(wf.x - ed.x, wf.y - ed.y);
+        if (d < ed.r * 1.15) {
+          const ang = Math.atan2(wf.y - ed.y, wf.x - ed.x);
+          if (wf.lungeTimer <= 0) {
+            wf.vx += (-Math.sin(ang) * 140 * ed.spinDir) * dt;
+            wf.vy += (Math.cos(ang) * 140 * ed.spinDir) * dt;
+          }
+          if (d < ed.r * 0.85 && (wf.ventHitCd || 0) <= 0) {
+            wf.ventHitCd = 1.4;
+            wf.hurtFlash = 0.22;
+            wf.stunTimer = Math.max(wf.stunTimer, wf.isBoss ? 0.40 : 0.75);
+            wf.hp -= wf.isBoss ? 1.5 : 1.2;
+            spawnParticles(wf.x, wf.y, 10, [PALETTE.WHITE, PALETTE.ICE_BLUE], 70);
+            if (wf.isBoss) {
+              addFloatText(wf.x, wf.y - 16, L('EDDY HIT!', 'KEERISEKAHJU!'), PALETTE.ICE_BLUE);
+            }
+            if (wf.hp <= 0) {
+              eddyKilled = true;
+              if (wf.isBoss) {
+                run.bossDefeated = true;
+                saveData.discovered[wf.species.id] = true;
+                handleFishEatenUnlocks(wf.species);
+                rollAndDropPearls(wf.x, wf.y, wf.species);
+                addFloatText(wf.x, wf.y - 18, L(`${fishName(wf.species)} DEFEATED!`, `${fishName(wf.species)} ALISTATUD!`), PALETTE.SWE_GOLD);
+                window.audio.sfxGrowTier();
+              } else {
+                rollAndDropPearls(wf.x, wf.y, wf.species);
+              }
+              break;
+            }
+          }
+        }
+      }
+      if (eddyKilled) {
+        wildFish.splice(i, 1);
+        continue;
+      }
 
       if (wf.isBoss) {
         wf.x = Math.max(50, Math.min(WORLD_W - 50, wf.x));
         wf.y = Math.max(45, Math.min(WORLD_H - 45, wf.y));
       } else {
-        if (wf.y < 28) { wf.y = 28; wf.vy = Math.abs(wf.vy); }
-        if (wf.y > WORLD_H - 30) { wf.y = WORLD_H - 30; wf.vy = -Math.abs(wf.vy); }
+        if (wf.y < 28) {
+          wf.y = 28;
+          if (wf.lungeTimer > 0) { wf.vy = 0; wf.lungeTimer = 0; wf.giveUpTimer = 1.6; }
+          else wf.vy = Math.abs(wf.vy);
+        }
+        if (wf.y > WORLD_H - 30) {
+          wf.y = WORLD_H - 30;
+          if (wf.lungeTimer > 0) { wf.vy = 0; wf.lungeTimer = 0; wf.giveUpTimer = 1.6; }
+          else wf.vy = -Math.abs(wf.vy);
+        }
         if (wf.x < -100 || wf.x > WORLD_W + 100) {
           wildFish.splice(i, 1);
           continue;
@@ -1700,7 +3200,7 @@
         for (let j = wildFish.length - 1; j >= 0; j--) {
           if (j === i) continue;
           const other = wildFish[j];
-          if (other.isBoss || other.species.id === 'mysid') continue;
+          if (other.isBoss || other.species.isTinyPrey) continue;
 
           const touchX = (wf.size + other.size) * 0.38;
           const touchY = (wf.size + other.size) * 0.25;
@@ -1765,14 +3265,18 @@
       for (const p of activeAlive) {
         const dx = wf.x - p.x;
         const dy = wf.y - p.y;
-        const reachX = (p.size + wf.size) * 0.44;
-        const reachY = (p.size + wf.size) * 0.29;
+        const pVis = getVisualSize(p.size);
+        const wVis = getVisualSize(wf.size);
+        const reachX = (pVis + wVis) * 0.44;
+        const reachY = (pVis + wVis) * 0.29;
 
         if (Math.abs(dx) < reachX && Math.abs(dy) < reachY) {
-          const edible = !wf.isBoss && wf.size <= p.size * getPlayerEatRatio(p);
+          const edible = wf.isBoss
+            ? canSwallowBoss(p, wf)
+            : (wf.size <= p.size * getPlayerEatRatio(p));
 
           if (edible) {
-            // Swallow smaller prey whole!
+            // Swallow smaller prey — or even an outgrown BOSS — whole in one bite!
             eatenOrKilled = true;
             saveData.discovered[wf.species.id] = true;
             p.chompAnim = 1.0;
@@ -1782,21 +3286,33 @@
             const growthMult = p.species.massMult
               * (1 + getUpgradeLevel('growthRate') * 0.08)
               * (1 + (run.schooling || 0) * 0.10);
-            const sizeGain = (wf.species.xp * 0.043 * growthMult) / Math.max(1, Math.sqrt(p.size / 13));
+            const sizeGain = wf.isBoss
+              ? 4.0
+              : (wf.species.xp * 0.043 * growthMult) / Math.max(1, Math.pow(p.size / 13, 0.72));
             const oldTier = Math.floor(p.size / 12);
-            p.size = Math.min(94, p.size + sizeGain);
+            p.size = Math.min(155, p.size + sizeGain);
             const newTier = Math.floor(p.size / 12);
 
             if (p.size > (saveData.bestMass || 0)) {
               saveData.bestMass = Math.round(p.size * 10) / 10;
             }
 
-            if (newTier > oldTier) {
+            if (wf.isBoss) {
+              run.bossDefeated = true;
+              window.audio.sfxGrowTier();
+              addFloatText(wf.x, wf.y - 18, L('BOSS SWALLOWED WHOLE!', 'NEELASID BOSSI TERVELT!'), PALETTE.SWE_GOLD);
+              spawnParticles(wf.x, wf.y, 32, [PALETTE.WHITE, PALETTE.SWE_GOLD, PALETTE.ICE_BLUE], 125);
+              cam.shake = 6.5;
+            } else if (newTier > oldTier) {
               p.tier = newTier;
               window.audio.sfxGrowTier();
-              addFloatText(p.x, p.y - p.size * 0.5 - 8, 'KASVASID!', PALETTE.SWE_GOLD);
+              addFloatText(p.x, p.y - pVis * 0.5 - 8, L('GREW BIGGER!', 'KASVASID!'), PALETTE.SWE_GOLD);
+              spawnParticles(wf.x, wf.y, 10, [PALETTE.WHITE, PALETTE.ICE_BLUE, PALETTE.SILVER], 65);
+              cam.shake = Math.min(3.0, cam.shake + 1.0);
             } else {
               window.audio.sfxEat(wf.size / p.size);
+              spawnParticles(wf.x, wf.y, 10, [PALETTE.WHITE, PALETTE.ICE_BLUE, PALETTE.SILVER], 65);
+              cam.shake = Math.min(3.0, cam.shake + 1.0);
             }
 
             if (run.frenzy) {
@@ -1805,52 +3321,64 @@
 
             if (p.eatenCount % 22 === 0 && p.hp < p.maxHp) {
               p.hp++;
-              addFloatText(p.x, p.y - 12, '+1 SÜDA', PALETTE.WHITE);
+              addFloatText(p.x, p.y - 12, L('+1 HEART', '+1 SÜDA'), PALETTE.WHITE);
             }
 
             run.waveProgress += wf.species.xp;
             rollAndDropPearls(wf.x, wf.y, wf.species);
-            spawnParticles(wf.x, wf.y, 10, [PALETTE.WHITE, PALETTE.ICE_BLUE, PALETTE.SILVER], 65);
-            cam.shake = Math.min(3.0, cam.shake + 1.0);
+            handleFishEatenUnlocks(wf.species);
             break;
           } else {
             // DANGEROUS LARGER PREDATOR OR BOSS COLLISION!
-            // Determine whether player is in front of predator's jaws or striking its rear/flank!
+            // Determine whether player is in front of predator's jaws (or sword!) or striking its rear/flank!
             const relFront = wf.facing * (p.x - wf.x);
-            const inPredatorJaws = wf.stunTimer <= 0 && (relFront > wf.size * 0.08 || wf.lungeTimer > 0);
-            const canTailBite = !inPredatorJaws && (p.dashTimer > 0 || (wf.stunTimer > 0 && relFront < 0));
+            const jawThreshold = wf.species.id === 'swordfish'
+              ? 0
+              : (wf.species.id === 'sturgeon' ? wf.size * 0.20 : (wf.isBoss ? wf.size * 0.14 : wf.size * 0.08));
+            const bossWinded = wf.isBoss && (wf.giveUpTimer > 0 || wf.stunTimer > 0);
+            const inPredatorJaws = wf.stunTimer <= 0 && (relFront > jawThreshold || wf.lungeTimer > 0);
+            const canTailBite = !inPredatorJaws && (wf.tailBiteCd || 0) <= 0 && (p.dashTimer > 0 || bossWinded || (wf.stunTimer > 0 && relFront < 0));
 
             if (canTailBite) {
-              // Skillful Flank/Tail Dash Strike!
-              const biteDmg = (1 + (p.species.id === 'pike' ? 0.45 : 0)) * (1 + (run.razorFangs || 0) * 0.35);
+              // Skillful Flank/Tail Strike (Dash deals 1.5x critical bonus!)
+              const dashBonus = p.dashTimer > 0 ? 1.5 : 1.0;
+              const biteDmg = (p.species.tailMult || 1.0) * (1 + (run.razorFangs || 0) * 0.35) * dashBonus;
               wf.hp -= biteDmg;
-              wf.hurtFlash = 0.20;
-              wf.stunTimer = Math.max(wf.stunTimer, wf.isBoss ? 0.25 : 0.48);
+              wf.hurtFlash = 0.22;
+              wf.tailBiteCd = 0.34;
+              wf.stunTimer = Math.max(wf.stunTimer, wf.isBoss ? 0.32 : 0.48);
+              saveData.totalTailBites = (saveData.totalTailBites || 0) + 1;
               if (!wf.isBoss) {
                 wf.size = Math.max(9, wf.size * 0.96);
               }
               p.dashTimer = 0;
-              p.invuln = Math.max(p.invuln, 0.32);
-              p.vx = -p.facing * 105;
+              p.invuln = Math.max(p.invuln, 0.46);
+              const bounceAng = Math.atan2(p.y - wf.y, p.x - wf.x);
+              p.vx = Math.cos(bounceAng) * 125;
+              p.vy = Math.sin(bounceAng) * 95;
               window.audio.sfxBiteTail();
               cam.shake = 3.5;
               spawnParticles(wf.x, wf.y, 12, [PALETTE.WHITE, PALETTE.SWE_GOLD, PALETTE.CRIMSON], 80);
-              addFloatText(wf.x, wf.y - 10, 'SABAHAMMUSTUS!', PALETTE.SWE_GOLD);
+              addFloatText(wf.x, wf.y - 10, dashBonus > 1 ? L('TAIL STRIKE!', 'SABALÖÖK!') : L('TAIL BITE!', 'SABAHAMMUSTUS!'), PALETTE.SWE_GOLD);
 
               if (wf.hp <= 0) {
                 eatenOrKilled = true;
                 saveData.discovered[wf.species.id] = true;
                 run.waveProgress += wf.species.xp;
                 run.fishEaten++;
-                p.size = Math.min(94, p.size + (wf.isBoss ? 4.0 : 1.3));
+                p.size = Math.min(155, p.size + (wf.isBoss ? 4.0 : 1.3));
+                if (p.size > (saveData.bestMass || 0)) saveData.bestMass = Math.round(p.size * 10) / 10;
                 rollAndDropPearls(wf.x, wf.y, wf.species);
                 spawnParticles(wf.x, wf.y, 26, [PALETTE.WHITE, PALETTE.SWE_GOLD, PALETTE.CRIMSON], 110);
                 window.audio.sfxGrowTier();
                 if (wf.isBoss) {
                   run.bossDefeated = true;
-                  addFloatText(wf.x, wf.y - 16, 'HIIDTUUR ALISTATUD!', PALETTE.SWE_GOLD);
+                  addFloatText(wf.x, wf.y - 16, L(`${fishName(wf.species)} DEFEATED!`, `${fishName(wf.species)} ALISTATUD!`), PALETTE.SWE_GOLD);
                 }
+                handleFishEatenUnlocks(wf.species);
                 break;
+              } else {
+                checkAchievements();
               }
             } else if (p.invuln <= 0 && wf.stunTimer <= 0) {
               const isCrushingBite = (wf.isBoss && wf.lungeTimer > 0) || wf.size >= p.size * 1.85;
@@ -1869,7 +3397,7 @@
               cam.shake = isCrushingBite ? 7.0 : 4.8;
               window.audio.sfxHurt();
               spawnParticles(p.x, p.y, 16, [PALETTE.CRIMSON, PALETTE.WHITE, PALETTE.BLACK], 95);
-              addFloatText(p.x, p.y - 12, isCrushingBite ? 'PURUSTUS! -2 ELU' : 'HAMMUSTUS! -1 ELU', PALETTE.CORAL);
+              addFloatText(p.x, p.y - 12, isCrushingBite ? L('CRUSH! -2 HP', 'PURUSTUS! -2 ELU') : L('BITTEN! -1 HP', 'HAMMUSTUS! -1 ELU'), PALETTE.CORAL);
 
               if (run.spinyDorsal) {
                 wf.hp -= run.spinyDorsal * 0.75;
@@ -1882,9 +3410,8 @@
 
               if (p.hp <= 0) {
                 p.alive = false;
-                p.reviveProgress = 0;
                 window.audio.sfxDeath();
-                addFloatText(p.x, p.y - 22, isMobileUI ? 'SIND SÖÖDI ÄRA!' : `${PLAYER_LABELS[p.index]} SÖÖDI ÄRA!`, PALETTE.WHITE);
+                addFloatText(p.x, p.y - 22, L('YOU WERE EATEN!', 'SIND SÖÖDI ÄRA!'), PALETTE.WHITE);
               }
               break;
             }
@@ -1897,8 +3424,9 @@
       }
     }
 
-    // Update Baltic Pearls
-    const pullRadius = 18 + getUpgradeLevel('magnet') * 20 + (players.some(p => p.species.id === 'flounder') ? 18 : 0);
+    // Update Pearls
+    const pMagnet = players[0] ? (players[0].species.magnetBonus || 0) : 0;
+    const pullRadius = 18 + getUpgradeLevel('magnet') * 20 + pMagnet;
     for (let i = pearls.length - 1; i >= 0; i--) {
       const pr = pearls[i];
       pr.life -= dt;
@@ -1913,7 +3441,7 @@
           picked = true;
           bankRawPearls(1);
           window.audio.sfxPearl();
-          addFloatText(pr.x, pr.y - 6, '+1 PÄRL', PALETTE.ICE_BLUE);
+          addFloatText(pr.x, pr.y - 6, L('+1 PEARL', '+1 PÄRL'), PALETTE.ICE_BLUE);
           break;
         } else if (d < pullRadius) {
           pr.vx += ((p.x - pr.x) / d) * 235 * dt;
@@ -1958,18 +3486,29 @@
     }
 
     // Check Wave / Boss Clear!
-    const quota = zone.quota * (1 + run.loopCount * 0.50) * (1 + (playerCount - 1) * 0.28);
+    const quota = zone.quota * (1 + run.loopCount * 0.50);
     const waveDone = zone.isBossWave ? run.bossDefeated : (run.waveProgress >= quota);
     if (waveDone) {
       writeSave();
-      if (zone.isBossWave && run.loopCount === 0 && !run.victoryShown) {
-        run.victoryShown = true;
-        saveData.victories = (saveData.victories || 0) + 1;
-        bankRawPearls(10);
-        writeSave();
-        state = 'victory';
-        window.audio.sfxUpgrade();
-        window.audio.setMode('menu');
+      if (zone.isBossWave) {
+        const curLevel = getCurrentLevel();
+        if (run.levelIndex < LEVELS.length - 1) {
+          bankRawPearls(curLevel.bossClearPearls || 10);
+          writeSave();
+          state = 'levelclear';
+          window.audio.sfxLevelClear();
+          window.audio.setMode('menu');
+        } else if (run.loopCount === 0 && !run.victoryShown) {
+          run.victoryShown = true;
+          saveData.victories = (saveData.victories || 0) + 1;
+          bankRawPearls(curLevel.bossClearPearls || 20);
+          writeSave();
+          state = 'victory';
+          window.audio.sfxLevelClear();
+          window.audio.setMode('menu');
+        } else {
+          openDraftScreen();
+        }
       } else {
         openDraftScreen();
       }
@@ -2009,7 +3548,8 @@
       spriteCanvas = getSpriteCanvas(`${spriteId}_${animFrame}`, grid, paletteOverride);
     }
 
-    const drawW = Math.max(8, Math.round(size * 1.15));
+    const visSize = getVisualSize(size);
+    const drawW = Math.max(8, Math.round(visSize * 1.15));
     const drawH = Math.max(5, Math.round((drawW * spriteCanvas.height) / spriteCanvas.width));
 
     ctx.save();
@@ -2019,15 +3559,17 @@
     ctx.restore();
   }
 
-  // Render Detailed Underwater Scene
+  // Render Detailed Underwater Scene (Themed per Sea: Baltic Sea, North Sea, Atlantic Ocean!)
   function renderPlaying() {
+    const level = getCurrentLevel();
+    const theme = level.theme;
     const zone = getCurrentZone();
     const sx = cam.shake > 0 ? Math.round((Math.random() - 0.5) * cam.shake * 2) : 0;
     const sy = cam.shake > 0 ? Math.round((Math.random() - 0.5) * cam.shake * 2) : 0;
     const cx = Math.round(cam.x) + sx;
     const cy = Math.round(cam.y) + sy;
 
-    // Pixel Dithered Baltic Depth Gradient (Adapts to Portrait, Landscape & Desktop!)
+    // Pixel Dithered Depth Gradient
     const band1H = Math.round(VIEW_H * 0.33);
     const band2H = Math.round(VIEW_H * 0.35);
     ctx.fillStyle = zone.topCol;
@@ -2037,9 +3579,11 @@
     ctx.fillStyle = zone.botCol;
     ctx.fillRect(0, band1H + band2H, VIEW_W, VIEW_H - band1H - band2H);
 
-    // Sunrays in upper water
+    // Upper-water Sunrays (Baltic blue / North Sea misty emerald-silver / Atlantic bright cobalt)
     if (cy < 180) {
-      ctx.fillStyle = 'rgba(138, 200, 255, 0.06)';
+      ctx.fillStyle = theme === 'northsea'
+        ? 'rgba(186, 224, 215, 0.06)'
+        : (theme === 'atlantic' ? 'rgba(138, 200, 255, 0.08)' : 'rgba(138, 200, 255, 0.06)');
       for (let i = 0; i < 5; i++) {
         const rx = ((i * 115 - Math.round(cx * 0.25)) % (VIEW_W + 80)) - 40;
         ctx.fillRect(rx, 0, 22, Math.round(VIEW_H * 0.5));
@@ -2053,22 +3597,104 @@
       ctx.fillRect(x + ((x / 4) % 2) * 2, band1H + band2H - 4, 2, 4);
     }
 
-    // Surface Baltic Waves
+    // Level 3 (Atlantic Ocean): Gulf Stream High-Speed Jetstream Lanes
+    scenery.jetstreams.forEach(js => {
+      const jy = Math.round(js.y - js.h / 2 - cy);
+      if (jy + js.h < 0 || jy > VIEW_H) return;
+      ctx.fillStyle = 'rgba(138, 200, 255, 0.11)';
+      ctx.fillRect(0, jy, VIEW_W, js.h);
+      ctx.fillStyle = 'rgba(138, 200, 255, 0.30)';
+      ctx.fillRect(0, jy, VIEW_W, 1);
+      ctx.fillRect(0, jy + js.h - 1, VIEW_W, 1);
+
+      const flowOffset = Math.floor(animClock * js.speed * 0.85 * js.dir);
+      for (let sxFlow = -32; sxFlow < VIEW_W + 32; sxFlow += 34) {
+        const px = ((sxFlow + flowOffset - Math.round(cx * 0.8)) % (VIEW_W + 64) + (VIEW_W + 64)) % (VIEW_W + 64) - 32;
+        for (let r = 0; r < 2; r++) {
+          const py = jy + 13 + r * 26;
+          ctx.fillStyle = 'rgba(186, 224, 255, 0.48)';
+          ctx.fillRect(px, py, 14, 2);
+          ctx.fillStyle = PALETTE.WHITE;
+          ctx.fillRect(js.dir > 0 ? px + 12 : px, py - 1, 3, 4);
+        }
+      }
+    });
+
+    // Level 2 (North Sea): Vertical Tidal Upwelling Currents
+    scenery.upwellings.forEach(u => {
+      const gx = Math.round(u.x - u.w / 2 - cx);
+      if (gx + u.w < -10 || gx > VIEW_W + 10) return;
+      ctx.fillStyle = 'rgba(138, 215, 220, 0.12)';
+      ctx.fillRect(gx, 0, u.w, VIEW_H);
+      ctx.fillStyle = 'rgba(230, 242, 255, 0.22)';
+      ctx.fillRect(gx, 0, 1, VIEW_H);
+      ctx.fillRect(gx + u.w - 1, 0, 1, VIEW_H);
+
+      for (let b = 0; b < 7; b++) {
+        const rawY = ((WORLD_H - ((animClock * 110 + b * 110 + u.phase * 40) % WORLD_H)) - cy);
+        if (rawY > -12 && rawY < VIEW_H + 12) {
+          const bx = gx + 6 + ((b * 13) % Math.max(8, u.w - 12));
+          ctx.fillStyle = b % 2 === 0 ? PALETTE.WHITE : PALETTE.SILVER;
+          ctx.fillRect(Math.round(bx), Math.round(rawY), 3, 3);
+        }
+      }
+    });
+
+    // Level 3 (Atlantic Ocean): Rotating Pelagic Ocean Eddies / Whirlpools
+    scenery.eddies.forEach(ed => {
+      const ex = Math.round(ed.x - cx);
+      const ey = Math.round(ed.y - cy);
+      if (ex < -ed.r - 20 || ex > VIEW_W + ed.r + 20 || ey < -ed.r - 20 || ey > VIEW_H + ed.r + 20) return;
+
+      if (ed.state === 'calm') {
+        ctx.strokeStyle = 'rgba(138, 200, 255, 0.20)';
+        ctx.beginPath();
+        ctx.arc(ex, ey, Math.round(ed.r * 0.55), 0, Math.PI * 2);
+        ctx.stroke();
+      } else if (ed.state === 'warn') {
+        const pulse = Math.floor(animClock * 12) % 2 === 0;
+        ctx.save();
+        ctx.strokeStyle = pulse ? PALETTE.ICE_BLUE : PALETTE.BRIGHT_BLUE;
+        ctx.lineWidth = 1;
+        ctx.setLineDash([4, 4]);
+        ctx.beginPath();
+        ctx.arc(ex, ey, Math.round(ed.r * 0.85), animClock * 3 * ed.spinDir, animClock * 3 * ed.spinDir + Math.PI * 1.6);
+        ctx.stroke();
+        ctx.restore();
+        drawPixelText(ctx, L('EDDY!!', 'KEERIS!!'), ex, ey - 10, 1, PALETTE.ICE_BLUE, 'center');
+      } else {
+        // Active swirling ocean eddy
+        for (let ring = 0; ring < 3; ring++) {
+          const rad = Math.round(ed.r * (0.35 + ring * 0.30));
+          const startA = animClock * (6.5 - ring * 1.2) * ed.spinDir + ring * 1.4;
+          ctx.strokeStyle = ring === 0 ? PALETTE.WHITE : (ring === 1 ? PALETTE.ICE_BLUE : PALETTE.BRIGHT_BLUE);
+          ctx.lineWidth = ring === 0 ? 2 : 1;
+          ctx.beginPath();
+          ctx.arc(ex, ey, rad, startA, startA + Math.PI * 1.45);
+          ctx.stroke();
+        }
+        ctx.lineWidth = 1;
+      }
+    });
+
+    // Surface Waves (Baltic Waves / Choppy Stormy North Sea Swell / Deep Atlantic Ocean Swell)
     const surfY = 20 - cy;
     if (surfY > -15 && surfY < VIEW_H) {
       ctx.fillStyle = PALETTE.BLACK;
       ctx.fillRect(0, 0, VIEW_W, Math.max(0, surfY - 3));
+      const waveAmp = theme === 'northsea' ? 3 : (theme === 'atlantic' ? 3 : 2);
+      const waveSpd = theme === 'northsea' ? 4.4 : 3.2;
       for (let x = 0; x < VIEW_W; x += 8) {
-        const wy = surfY + Math.round(Math.sin((x + cx) * 0.06 + animClock * 3) * 2);
-        ctx.fillStyle = PALETTE.WHITE;
+        const wy = surfY + Math.round(Math.sin((x + cx) * 0.06 + animClock * waveSpd) * waveAmp);
+        ctx.fillStyle = theme === 'northsea' ? PALETTE.OFF_WHITE : PALETTE.WHITE;
         ctx.fillRect(x, wy, 6, 2);
-        ctx.fillStyle = PALETTE.ICE_BLUE;
+        ctx.fillStyle = theme === 'northsea' ? PALETTE.SILVER : PALETTE.ICE_BLUE;
         ctx.fillRect(x + 2, wy + 2, 5, 2);
       }
     }
 
     // Marine Snow & Rising Pixel Bubbles
-    ctx.fillStyle = PALETTE.ICE_BLUE;
+    ctx.fillStyle = theme === 'northsea' ? PALETTE.SILVER : PALETTE.ICE_BLUE;
     scenery.snow.forEach(s => {
       const px = Math.round(s.x - cx);
       const py = Math.round(s.y - cy);
@@ -2085,13 +3711,63 @@
       }
     });
 
-    // Mid-Water Stealth Kelp Groves (Swim inside to hide & shake off larger predators!)
+    // Level 2 Solid Obstacles: North Sea Coastal Granite Skerries & Reef Boulders
+    scenery.reefs.forEach(rf => {
+      const bx = Math.round(rf.x - cx);
+      const by = Math.round(rf.y - cy);
+      if (bx + rf.w < -10 || bx > VIEW_W + 10 || by + rf.h < -10 || by > VIEW_H + 10) return;
+
+      ctx.fillStyle = PALETTE.BLACK;
+      ctx.fillRect(bx - 1, by - 1, rf.w + 2, rf.h + 2);
+      // Granite stone body
+      ctx.fillStyle = PALETTE.SEAL_DARK;
+      ctx.fillRect(bx, by, rf.w, rf.h);
+      // Lit left bevel & dark right shadow
+      ctx.fillStyle = PALETTE.SEAL_GREY;
+      ctx.fillRect(bx + 2, by + 2, Math.round(rf.w * 0.42), rf.h - 6);
+      ctx.fillStyle = '#1C2833';
+      ctx.fillRect(bx + Math.round(rf.w * 0.68), by + 2, Math.round(rf.w * 0.30), rf.h - 4);
+      // Sea-moss & barnacle highlights along rock ledges
+      ctx.fillStyle = PALETTE.MOSS_GREEN;
+      ctx.fillRect(bx + 3, by + 2, rf.w - 8, 4);
+      ctx.fillStyle = PALETTE.SILVER;
+      ctx.fillRect(bx + 6, by + 10, 4, 2);
+      ctx.fillRect(bx + 14, by + Math.round(rf.h * 0.55), 5, 2);
+      // Rugged bottom granite crags
+      for (let tx = 4; tx < rf.w - 6; tx += 12) {
+        ctx.fillStyle = PALETTE.SEAL_DARK;
+        ctx.fillRect(bx + tx, by + rf.h, 7, 3);
+      }
+    });
+
+    // Level 3 Solid Obstacles: Deep Mid-Atlantic Seamount Stone Spires
+    scenery.seamounts.forEach(sm => {
+      const px = Math.round(sm.x - cx);
+      const py = Math.round(sm.y - cy);
+      if (px + sm.w < -10 || px > VIEW_W + 10 || py + sm.h < -10 || py > VIEW_H + 10) return;
+
+      ctx.fillStyle = PALETTE.BLACK;
+      ctx.fillRect(px - 2, py - 2, sm.w + 4, sm.h + 4);
+      ctx.fillStyle = '#132842';
+      ctx.fillRect(px, py, sm.w, sm.h);
+      // Oceanic stone facets
+      ctx.fillStyle = '#24476E';
+      ctx.fillRect(px + 2, py + 2, 9, sm.h - 4);
+      ctx.fillStyle = '#081526';
+      ctx.fillRect(px + sm.w - 10, py + 2, 8, sm.h - 4);
+      // Natural stone strata & pale ocean-crust specular edge
+      ctx.fillStyle = PALETTE.SEAL_GREY;
+      ctx.fillRect(px + 4, py + 2, sm.w - 12, 2);
+      ctx.fillRect(px + 8, py + Math.round(sm.h * 0.35), sm.w - 18, 2);
+      ctx.fillRect(px + 6, py + Math.round(sm.h * 0.70), sm.w - 16, 2);
+    });
+
+    // Mid-Water Stealth Groves (Baltic Bladderwrack / North Sea Laminaria Kelp / Atlantic Sargassum)
     scenery.groves.forEach(g => {
       const gx = Math.round(g.x - cx);
       const gy = Math.round(g.y - cy);
       if (gx > -50 && gx < VIEW_W + 50 && gy > -50 && gy < VIEW_H + 50) {
-        // Reef rock anchor base
-        ctx.fillStyle = PALETTE.DARK_NAVY;
+        ctx.fillStyle = theme === 'northsea' ? PALETTE.SEAL_DARK : PALETTE.DARK_NAVY;
         ctx.fillRect(gx - 20, gy + 16, 40, 8);
         ctx.fillStyle = PALETTE.SILVER;
         ctx.fillRect(gx - 16, gy + 16, 12, 1);
@@ -2105,7 +3781,7 @@
             ctx.fillStyle = g.col;
             ctx.fillRect(baseX + sway, sySeg, 3, 5);
             if (s % 2 === 1) {
-              ctx.fillStyle = PALETTE.SWE_GOLD;
+              ctx.fillStyle = theme === 'northsea' ? PALETTE.MOSS_GREEN : PALETTE.SWE_GOLD;
               ctx.fillRect(baseX + sway + 3, sySeg + 1, 2, 2);
             }
           }
@@ -2130,26 +3806,27 @@
       }
     });
 
-    // Detailed Seafloor: Sunken Ship Ribs, Glacial Boulders, Baltic Kelp & Shells
+    // Detailed Seafloor: Sunken Ship Ribs / North Sea Trawler Wrecks, Boulders, Seaweed & Shells
     const floorY = WORLD_H - 20 - cy;
     if (floorY < VIEW_H + 45) {
-      // Sunken timber ship ribs
       scenery.wrecks.forEach(wr => {
         const wx = Math.round(wr.x - cx);
         if (wx > -60 && wx < VIEW_W + 60) {
-          ctx.fillStyle = PALETTE.UMBER;
+          const hullCol = theme === 'northsea' ? PALETTE.SEAL_DARK : PALETTE.UMBER;
+          const ribCol = theme === 'northsea' ? PALETTE.SEAL_GREY : PALETTE.UMBER;
+          ctx.fillStyle = hullCol;
           ctx.fillRect(wx - 4, floorY + 2, wr.ribs * 11 + 8, 4);
           for (let r = 0; r < wr.ribs; r++) {
             const ribX = wx + r * 11;
             ctx.fillStyle = PALETTE.BLACK;
             ctx.fillRect(ribX - 1, floorY - wr.h + (r % 2) * 3, 5, wr.h + 4);
-            ctx.fillStyle = PALETTE.UMBER;
+            ctx.fillStyle = ribCol;
             ctx.fillRect(ribX, floorY - wr.h + (r % 2) * 3, 3, wr.h + 3);
           }
         }
       });
 
-      // Shaded Glacial Erratic Boulders
+      // Shaded Seafloor Boulders
       scenery.rocks.forEach(r => {
         const rx = Math.round(r.x - cx);
         if (rx + r.w > 0 && rx < VIEW_W) {
@@ -2164,7 +3841,7 @@
         }
       });
 
-      // Swaying Bladderwrack & Red Baltic Algae
+      // Swaying Seaweed
       scenery.kelps.forEach(k => {
         const kx = Math.round(k.x - cx);
         if (kx > -16 && kx < VIEW_W + 16) {
@@ -2176,7 +3853,7 @@
             ctx.fillStyle = k.col;
             ctx.fillRect(kx + sway, sySeg, 3, 6);
             if (k.bladders && s % 2 === 1) {
-              ctx.fillStyle = PALETTE.SWE_GOLD;
+              ctx.fillStyle = theme === 'northsea' ? PALETTE.MOSS_GREEN : PALETTE.SWE_GOLD;
               ctx.fillRect(kx + sway + 3, sySeg + 2, 2, 2);
             }
           }
@@ -2186,7 +3863,7 @@
       // Sand bed & shells
       ctx.fillStyle = PALETTE.BLACK;
       ctx.fillRect(0, floorY + 6, VIEW_W, VIEW_H);
-      ctx.fillStyle = PALETTE.BLUE;
+      ctx.fillStyle = theme === 'northsea' ? PALETTE.SWE_TEAL : (theme === 'atlantic' ? PALETTE.DEEP_BLUE : PALETTE.BLUE);
       ctx.fillRect(0, floorY + 5, VIEW_W, 2);
 
       scenery.shells.forEach(sh => {
@@ -2215,28 +3892,64 @@
       : 0;
     const jawIcon = getSpriteCanvas('ui_jaw', UI_SPRITES.dangerJaw);
 
-    // Render Wild Baltic Fish (in full Baltic Sea Nations colors!)
+    // Render Wild Fish & Level Bosses (with Boss Attack Telegraphs!)
     wildFish.forEach(wf => {
       const px = wf.x - cx;
       const py = wf.y - cy;
-      if (px < -85 || px > VIEW_W + 85 || py < -60 || py > VIEW_H + 60) return;
+      if (px < -105 || px > VIEW_W + 105 || py < -70 || py > VIEW_H + 70) return;
+
+      // Boss 2 (Seal): Flipper Ice-Slam Expanding Warning Ring
+      if (wf.slamWindup > 0) {
+        const warnR = Math.round(24 + (1 - wf.slamWindup / 0.68) * 90);
+        ctx.save();
+        ctx.strokeStyle = Math.floor(animClock * 20) % 2 === 0 ? PALETTE.WHITE : PALETTE.ICE_BLUE;
+        ctx.lineWidth = 2;
+        ctx.setLineDash([4, 3]);
+        ctx.beginPath();
+        ctx.arc(Math.round(px), Math.round(py), warnR, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.restore();
+      }
+
+      // Boss 3 (Swordfish): Crisp Laser-Line Spear Charge Telegraph!
+      if (wf.species.id === 'swordfish' && wf.coilTimer > 0) {
+        const startX = Math.round(px + Math.cos(wf.lungeAng) * wf.size * 0.48);
+        const startY = Math.round(py + Math.sin(wf.lungeAng) * wf.size * 0.30);
+        const endX = Math.round(startX + Math.cos(wf.lungeAng) * 235);
+        const endY = Math.round(startY + Math.sin(wf.lungeAng) * 235);
+        ctx.save();
+        ctx.strokeStyle = Math.floor(animClock * 24) % 2 === 0 ? PALETTE.CRIMSON : PALETTE.SWE_GOLD;
+        ctx.lineWidth = 2;
+        ctx.setLineDash([6, 4]);
+        ctx.beginPath();
+        ctx.moveTo(startX, startY);
+        ctx.lineTo(endX, endY);
+        ctx.stroke();
+        ctx.restore();
+      }
 
       const animSpd = wf.lungeTimer > 0 ? 18 : wf.species.speed * 0.14;
       const anim = Math.floor(animClock * animSpd) % 2;
-      const coilFlash = wf.coilTimer > 0 && Math.floor(animClock * 24) % 2 === 0;
+      const coilFlash = (wf.coilTimer > 0 || wf.slamWindup > 0) && Math.floor(animClock * 24) % 2 === 0;
       drawFishEntity(wf.species.sprite, px, py, wf.size, wf.facing, anim, null, wf.hurtFlash > 0 || coilFlash);
 
-      const tagY = py - wf.size * 0.32 - 9;
-      if (wf.stunTimer > 0) {
-        drawPixelText(ctx, '*', px, tagY, 1, PALETTE.SWE_GOLD, 'center');
-      } else if ((wf.giveUpTimer || 0) > 0) {
-        // Confused / Winded Predator — player shook it off!
-        drawPixelText(ctx, '?', px, tagY, 1, PALETTE.ICE_BLUE, 'center');
+      const tagY = py - getVisualSize(wf.size) * 0.32 - 9;
+      const bossEdible = wf.isBoss && alivePlayers.some(p => canSwallowBoss(p, wf));
+      if (bossEdible) {
+        const pulseCol = Math.floor(animClock * 8) % 2 === 0 ? PALETTE.SWE_GOLD : PALETTE.MOSS_GREEN;
+        drawPixelText(ctx, L('SWALLOW WHOLE!', 'NEELA TERVELT!'), px, tagY - 3, 1, pulseCol, 'center');
+      } else if (wf.stunTimer > 0) {
+        drawPixelText(ctx, wf.isBoss ? L('TAIL OPEN!', 'SABA VABA!') : '*', px, tagY, 1, PALETTE.SWE_GOLD, 'center');
+      } else if (wf.slamWindup > 0) {
+        drawPixelText(ctx, L('WAVE SLAM!!', 'LAINELÖÖK!!'), px, tagY - 3, 1, PALETTE.ICE_BLUE, 'center');
       } else if (wf.coilTimer > 0) {
         // Urgent Lunge Telegraph!
-        drawPixelText(ctx, '!!', px, tagY - 2, 1, PALETTE.CRIMSON, 'center');
+        drawPixelText(ctx, wf.species.id === 'swordfish' ? L('CHARGE!!', 'TORGE!!') : '!!', px, tagY - 2, 1, PALETTE.CRIMSON, 'center');
+      } else if ((wf.giveUpTimer || 0) > 0) {
+        // Winded / Vulnerable Boss or Confused Predator!
+        drawPixelText(ctx, wf.isBoss ? L('TAIL OPEN!', 'SABA VABA!') : '?', px, tagY, 1, wf.isBoss ? PALETTE.SWE_GOLD : PALETTE.ICE_BLUE, 'center');
       } else if (wf.isBoss) {
-        drawPixelText(ctx, 'HIIDTUUR', px, tagY - 2, 1, PALETTE.SWE_GOLD, 'center');
+        drawPixelText(ctx, `${fishName(wf.species)} ${Math.round(wf.size)}CM`, px, tagY - 2, 1, PALETTE.SWE_GOLD, 'center');
       } else if (wf.size > maxEatSize) {
         const nearAny = alivePlayers.some(p => Math.hypot(p.x - wf.x, p.y - wf.y) < 145);
         if (nearAny) {
@@ -2249,27 +3962,11 @@
       }
     });
 
-    // Render Players (1-3)
+    // Render Player (Single-Player)
     players.forEach(p => {
+      if (!p.alive) return;
       const px = Math.round(p.x - cx);
       const py = Math.round(p.y - cy);
-
-      if (!p.alive) {
-        ctx.strokeStyle = PALETTE.WHITE;
-        ctx.strokeRect(px - 10.5, py - 10.5, 21, 21);
-        ctx.strokeStyle = PALETTE.BLUE;
-        ctx.strokeRect(px - 8.5, py - 8.5, 17, 17);
-        const skull = getSpriteCanvas('ui_skull', UI_SPRITES.skull);
-        ctx.drawImage(skull, px - 4, py - 4);
-        drawPixelText(ctx, `${PLAYER_LABELS[p.index]} APPI!`, px, py - 20, 1, PALETTE.WHITE, 'center');
-        if (p.reviveProgress > 0) {
-          ctx.fillStyle = PALETTE.BLACK;
-          ctx.fillRect(px - 12, py + 13, 24, 4);
-          ctx.fillStyle = PALETTE.WHITE;
-          ctx.fillRect(px - 11, py + 14, Math.round(22 * p.reviveProgress), 2);
-        }
-        return;
-      }
 
       if (p.invuln > 0 && Math.floor(animClock * 16) % 2 === 0) return;
 
@@ -2282,9 +3979,7 @@
 
       const labelY = py - Math.round(drawSize * 0.34) - 9;
       if (p.hidden) {
-        drawPixelText(ctx, 'PEIDUS', px, labelY, 1, PALETTE.MOSS_GREEN, 'center');
-      } else if (!isMobileUI && (playerCount > 1 || run.bannerTimer > 0)) {
-        drawPixelText(ctx, PLAYER_LABELS[p.index], px, labelY, 1, p.skin.badge, 'center');
+        drawPixelText(ctx, L('HIDDEN', 'PEIDUS'), px, labelY, 1, PALETTE.MOSS_GREEN, 'center');
       }
 
       if (p.dashCd > 0) {
@@ -2297,10 +3992,12 @@
     });
 
     shockwaves.forEach(sw => {
-      ctx.strokeStyle = PALETTE.WHITE;
+      ctx.strokeStyle = sw.col || PALETTE.WHITE;
+      ctx.lineWidth = sw.col ? 2 : 1;
       ctx.beginPath();
       ctx.arc(Math.round(sw.x - cx), Math.round(sw.y - cy), Math.round(sw.r), 0, Math.PI * 2);
       ctx.stroke();
+      ctx.lineWidth = 1;
     });
 
     particles.forEach(pt => {
@@ -2321,9 +4018,11 @@
       ctx.fillRect(VIEW_W - 24, 32, 24, VIEW_H - 60);
     }
 
-    renderHUD(zone);
+    if (!showMapOverlay) {
+      renderHUD(zone);
+    }
 
-    if ((isTouchDevice || isMobileUI) && playerCount === 1 && !showMapOverlay) {
+    if ((isTouchDevice || isMobileUI) && !showMapOverlay) {
       renderTouchControls();
     }
 
@@ -2331,10 +4030,10 @@
       ctx.fillStyle = 'rgba(0, 5, 14, 0.90)';
       ctx.fillRect(0, 0, VIEW_W, VIEW_H);
       drawPanel(8, 8, VIEW_W - 16, 24, PALETTE.BLACK, PALETTE.WHITE, PALETTE.BLUE);
-      drawPixelText(ctx, `TEEKONNAKAART - ETAPP ${(run.stageIndex || 0) + 1}/5`, VIEW_W / 2, 17, 1, PALETTE.WHITE, 'center');
+      drawPixelText(ctx, L(`LEVEL ${(run.levelIndex || 0) + 1}/3: ${lvlName(level)} - STAGE ${(run.stageIndex || 0) + 1}/5`, `TASE ${(run.levelIndex || 0) + 1}/3: ${lvlName(level)} - ETAPP ${(run.stageIndex || 0) + 1}/5`), VIEW_W / 2, 17, 1, PALETTE.WHITE, 'center');
       drawBalticRouteGraph(false, 8, 36, VIEW_W - 16, VIEW_H - 72);
       drawPanel(12, VIEW_H - 32, VIEW_W - 24, 24, PALETTE.BLUE, PALETTE.WHITE, PALETTE.BLACK);
-      drawPixelText(ctx, isMobileUI ? 'PUUDUTA JÄTKAMISEKS' : '[TAB / TÜHIK] JÄTKA UJUMIST', VIEW_W / 2, VIEW_H - 23, 1, PALETTE.WHITE, 'center');
+      drawPixelText(ctx, isMobileUI ? L('TAP TO RESUME', 'PUUDUTA JÄTKAMISEKS') : L('[TAB / SPACE] RESUME SWIM', '[TAB / TÜHIK] JÄTKA UJUMIST'), VIEW_W / 2, VIEW_H - 23, 1, PALETTE.WHITE, 'center');
     }
   }
 
@@ -2387,7 +4086,7 @@
     ctx.strokeStyle = ready ? PALETTE.WHITE : PALETTE.ICE_BLUE;
     ctx.lineWidth = ready ? 2 : 1;
     ctx.strokeRect(bx + 0.5, by + 0.5, bw - 1, bh - 1);
-    drawPixelText(ctx, 'SÖÖST', dx, dy - 3, 1, PALETTE.WHITE, 'center');
+    drawPixelText(ctx, L('DASH', 'SÖÖST'), dx, dy - 3, 1, PALETTE.WHITE, 'center');
     ctx.restore();
   }
 
@@ -2401,10 +4100,12 @@
     const heartEmpty = getSpriteCanvas('ui_hempty', UI_SPRITES.heartEmpty);
     const pearlIcon = getSpriteCanvas('ui_pearl', UI_SPRITES.pearl);
     const boss = wildFish.find(f => f.isBoss);
+    const level = getCurrentLevel();
+    const stages = level.stages;
 
     if (isMobileUI) {
       const p1 = players[0] || { size: 12, hp: 3, maxHp: 3 };
-      drawPixelText(ctx, `${Math.round(p1.size)}SM`, 5, 3, 1, PALETTE.SWE_GOLD);
+      drawPixelText(ctx, `${Math.round(p1.size)}CM`, 5, 3, 1, PALETTE.SWE_GOLD);
       const shownHearts = Math.min(6, p1.maxHp);
       for (let h = 0; h < shownHearts; h++) {
         ctx.drawImage(h < p1.hp ? heartFull : heartEmpty, 5 + h * 10, 13);
@@ -2414,7 +4115,7 @@
       const barW = Math.max(64, Math.min(110, VIEW_W - 140));
       const barX = Math.round(midX - barW / 2);
       if (zone.isBossWave && boss) {
-        drawPixelText(ctx, 'HIIDTUUR - KAART', midX, 3, 1, PALETTE.SWE_GOLD, 'center');
+        drawPixelText(ctx, `${fishName(boss.species)} ${Math.round(boss.size)}CM`, midX, 3, 1, PALETTE.SWE_GOLD, 'center');
         ctx.fillStyle = PALETTE.BLACK;
         ctx.fillRect(barX, 13, barW, 7);
         ctx.strokeStyle = PALETTE.WHITE;
@@ -2425,7 +4126,7 @@
       } else {
         const quota = zone.quota * (1 + run.loopCount * 0.50);
         const pct = Math.min(1, run.waveProgress / quota);
-        drawPixelText(ctx, `ETAPP ${(run.stageIndex || 0) + 1}/5 - KAART`, midX, 3, 1, PALETTE.ICE_BLUE, 'center');
+        drawPixelText(ctx, L(`L${level.index + 1} S${(run.stageIndex || 0) + 1}/${stages.length} - MAP`, `T${level.index + 1} E${(run.stageIndex || 0) + 1}/${stages.length} - KAART`), midX, 3, 1, PALETTE.ICE_BLUE, 'center');
         ctx.fillStyle = PALETTE.BLACK;
         ctx.fillRect(barX, 13, barW, 7);
         ctx.strokeStyle = PALETTE.BLUE;
@@ -2440,34 +4141,31 @@
       drawPixelText(ctx, 'X', VIEW_W - 12, 9, 1, PALETTE.WHITE, 'center');
 
       if (run.bannerTimer > 0) {
-        const bw = Math.min(236, VIEW_W - 16);
+        const bw = Math.min(244, VIEW_W - 16);
         const bx = Math.round((VIEW_W - bw) / 2);
         drawPanel(bx, 32, bw, 36, PALETTE.BLACK, PALETTE.WHITE, PALETTE.BLUE);
-        drawBalticFlag(ctx, zone.flagId || 'estonia', bx + 8, 38, 14, 10);
-        drawPixelText(ctx, `${zone.est} (${zone.depth})`, VIEW_W / 2 + 6, 40, 1, PALETTE.WHITE, 'center');
-        drawPixelText(ctx, `ETAPP ${(run.stageIndex || 0) + 1}/5   OHT: ${'*'.repeat(zone.danger)}`, VIEW_W / 2, 54, 1, PALETTE.SWE_GOLD, 'center');
+        drawPixelText(ctx, `${zoneName(zone)} (${zone.depth})`, VIEW_W / 2, 40, 1, PALETTE.WHITE, 'center');
+        drawPixelText(ctx, L(`LVL ${level.index + 1}/3  STG ${(run.stageIndex || 0) + 1}/${stages.length}  RISK:${'*'.repeat(zone.danger)}`, `TASE ${level.index + 1}/3  ETP ${(run.stageIndex || 0) + 1}/${stages.length}  OHT:${'*'.repeat(zone.danger)}`), VIEW_W / 2, 54, 1, PALETTE.SWE_GOLD, 'center');
       }
       return;
     }
 
-    // Arvuti 1-3 mängija ülariba
-    players.forEach((p, idx) => {
-      const hx = 5 + idx * 92;
-      drawPixelText(ctx, `${PLAYER_LABELS[idx]}:${Math.round(p.size)}SM`, hx, 3, 1, p.skin.badge);
-      const shownHearts = Math.min(7, p.maxHp);
-      for (let h = 0; h < shownHearts; h++) {
-        ctx.drawImage(h < p.hp ? heartFull : heartEmpty, hx + h * 9, 13);
-      }
-    });
+    // Desktop single-player HUD
+    const p1 = players[0] || { species: PLAYABLE_SPECIES[0], skin: FISH_PALETTES[0], size: 12, hp: 3, maxHp: 3 };
+    drawPixelText(ctx, `${fishName(p1.species)} ${Math.round(p1.size)}CM`, 6, 3, 1, p1.skin.badge || PALETTE.WHITE);
+    const shownHearts = Math.min(8, p1.maxHp);
+    for (let h = 0; h < shownHearts; h++) {
+      ctx.drawImage(h < p1.hp ? heartFull : heartEmpty, 6 + h * 10, 13);
+    }
 
-    const trackX = 280;
-    drawPixelText(ctx, '[TAB]KAART', trackX + 22, 3, 1, PALETTE.SILVER, 'center');
-    for (let st = 0; st < ROUTE_STAGES.length; st++) {
-      const nx = trackX + st * 10;
+    const trackX = 210;
+    drawPixelText(ctx, L(`LVL ${level.index + 1}/3 [TAB]`, `TASE ${level.index + 1}/3 [TAB]`), trackX + 26, 3, 1, PALETTE.SILVER, 'center');
+    for (let st = 0; st < stages.length; st++) {
+      const nx = trackX + st * 12;
       const ny = 14;
-      if (st < ROUTE_STAGES.length - 1) {
+      if (st < stages.length - 1) {
         ctx.fillStyle = st < (run.stageIndex || 0) ? PALETTE.WHITE : PALETTE.DEEP_BLUE;
-        ctx.fillRect(nx + 6, ny + 2, 4, 2);
+        ctx.fillRect(nx + 6, ny + 2, 6, 2);
       }
       if (st < (run.stageIndex || 0)) {
         ctx.fillStyle = PALETTE.BLUE;
@@ -2478,15 +4176,15 @@
         ctx.fillStyle = Math.floor(animClock * 6) % 2 === 0 ? PALETTE.SWE_GOLD : PALETTE.WHITE;
         ctx.fillRect(nx, ny, 6, 6);
       } else {
-        ctx.fillStyle = st === ROUTE_STAGES.length - 1 ? PALETTE.LAT_CARMINE : PALETTE.DARK_NAVY;
+        ctx.fillStyle = st === stages.length - 1 ? PALETTE.LAT_CARMINE : PALETTE.DARK_NAVY;
         ctx.fillRect(nx, ny, 6, 6);
       }
     }
 
-    const barX = 338;
-    const barW = 80;
+    const barX = 304;
+    const barW = 104;
     if (zone.isBossWave && boss) {
-      drawPixelText(ctx, 'HIIDTUUR', barX + barW / 2, 3, 1, PALETTE.SWE_GOLD, 'center');
+      drawPixelText(ctx, `${fishName(boss.species)} ${Math.round(boss.size)}CM`, barX + barW / 2, 3, 1, PALETTE.SWE_GOLD, 'center');
       ctx.fillStyle = PALETTE.BLACK;
       ctx.fillRect(barX, 13, barW, 7);
       ctx.strokeStyle = PALETTE.WHITE;
@@ -2495,9 +4193,9 @@
       ctx.fillStyle = PALETTE.CRIMSON;
       ctx.fillRect(barX + 2, 15, Math.round((barW - 4) * hpRatio), 3);
     } else {
-      const quota = zone.quota * (1 + run.loopCount * 0.50) * (1 + (playerCount - 1) * 0.28);
+      const quota = zone.quota * (1 + run.loopCount * 0.50);
       const pct = Math.min(1, run.waveProgress / quota);
-      drawPixelText(ctx, `ETP ${(run.stageIndex || 0) + 1}/5 (${zone.depth})`, barX + barW / 2, 3, 1, PALETTE.ICE_BLUE, 'center');
+      drawPixelText(ctx, L(`STAGE ${(run.stageIndex || 0) + 1}/${stages.length} (${zone.depth})`, `ETAPP ${(run.stageIndex || 0) + 1}/${stages.length} (${zone.depth})`), barX + barW / 2, 3, 1, PALETTE.ICE_BLUE, 'center');
       ctx.fillStyle = PALETTE.BLACK;
       ctx.fillRect(barX, 13, barW, 7);
       ctx.strokeStyle = PALETTE.BLUE;
@@ -2506,16 +4204,16 @@
       ctx.fillRect(barX + 2, 15, Math.round((barW - 4) * pct), 3);
     }
 
-    ctx.drawImage(pearlIcon, 422, 7);
-    drawPixelText(ctx, `${saveData.pearls}`, 434, 9, 1, PALETTE.WHITE);
+    const pearlCountTxt = `${saveData.pearls}`;
+    const pearlCountW = pearlCountTxt.length * 6 - 1;
+    ctx.drawImage(pearlIcon, VIEW_W - 8 - pearlCountW - 13, 7);
+    drawPixelText(ctx, pearlCountTxt, VIEW_W - 8, 9, 1, PALETTE.WHITE, 'right');
 
     if (run.bannerTimer > 0) {
-      drawPanel(92, 40, 296, 44, PALETTE.BLACK, PALETTE.WHITE, PALETTE.BLUE);
-      drawBalticFlag(ctx, zone.flagId || 'estonia', 102, 52, 18, 13);
-      drawBalticFlag(ctx, zone.flagId || 'estonia', 360, 52, 18, 13);
-      drawPixelText(ctx, `ETAPP ${(run.stageIndex || 0) + 1}/5: ${zone.est}`, 240, 46, 1, PALETTE.WHITE, 'center');
-      drawPixelText(ctx, `${zone.sub} (${zone.depth})`, 240, 58, 1, PALETTE.ICE_BLUE, 'center');
-      drawPixelText(ctx, `OHT: ${'*'.repeat(zone.danger)}   [TAB] VAATA KAARTI`, 240, 70, 1, PALETTE.SWE_GOLD, 'center');
+      drawPanel(82, 40, 316, 44, PALETTE.BLACK, PALETTE.WHITE, PALETTE.BLUE);
+      drawPixelText(ctx, L(`LVL ${level.index + 1}/3 - STAGE ${(run.stageIndex || 0) + 1}/${stages.length}: ${zoneName(zone)}`, `TASE ${level.index + 1}/3 - ETAPP ${(run.stageIndex || 0) + 1}/${stages.length}: ${zoneName(zone)}`), 240, 46, 1, PALETTE.WHITE, 'center');
+      drawPixelText(ctx, `${zoneSub(zone)} (${zone.depth})`, 240, 58, 1, PALETTE.ICE_BLUE, 'center');
+      drawPixelText(ctx, L(`RISK: ${'*'.repeat(zone.danger)}   [TAB] VIEW MAP`, `OHT: ${'*'.repeat(zone.danger)}   [TAB] VAATA KAARTI`), 240, 70, 1, PALETTE.SWE_GOLD, 'center');
     }
   }
 
@@ -2535,24 +4233,27 @@
     if (line) drawPixelText(ctx, line, cx, ly, 1, col, 'center');
   }
 
-  // 5-etapiline Läänemere teekonnakaart (rõhtpaigutus)
+  // 5-etapiline teekonnakaart (kohandub aktiivse taseme teema ja hargnemisega!)
   function drawBalticRouteGraph(interactive, gx = 12, gy = 36, gw = 456, gh = 126) {
+    const level = getCurrentLevel();
+    const stages = level.stages;
     drawPanel(gx, gy, gw, gh, '#030A14', PALETTE.BLUE, PALETTE.DARK_NAVY);
 
-    const bandCols = ['#002D5A', '#002347', '#001A36', '#001124', '#040812'];
-    const bandW = Math.floor((gw - 6) / 5);
-    for (let b = 0; b < 5; b++) {
+    const bandCols = level.mapBandCols || ['#002D5A', '#002347', '#001A36', '#001124', '#040812'];
+    const bandW = Math.floor((gw - 6) / stages.length);
+    const bossDepth = stages[stages.length - 1][0].depth;
+    for (let b = 0; b < stages.length; b++) {
       ctx.fillStyle = bandCols[b];
       ctx.fillRect(gx + 3 + b * bandW, gy + 3, bandW, gh - 6);
       if (!isMobileUI) {
-        const stLabel = b === 4 ? 'SÜVIK 95M' : `ETAPP ${b + 1}`;
-        drawPixelText(ctx, stLabel, gx + 3 + b * bandW + bandW / 2, gy + 6, 1, b === 4 ? PALETTE.CORAL : PALETTE.ICE_BLUE, 'center');
+        const stLabel = b === stages.length - 1 ? `BOSS ${bossDepth}` : L(`STAGE ${b + 1}`, `ETAPP ${b + 1}`);
+        drawPixelText(ctx, stLabel, gx + 3 + b * bandW + bandW / 2, gy + 6, 1, b === stages.length - 1 ? PALETTE.CORAL : PALETTE.ICE_BLUE, 'center');
       }
     }
 
     const getPos = (st, nIdx) => {
-      const count = ROUTE_STAGES[st].length;
-      const fracStage = (st + 0.5) / ROUTE_STAGES.length;
+      const count = stages[st].length;
+      const fracStage = (st + 0.5) / stages.length;
       const fracBranch = count === 1 ? 0.5 : (count === 2 ? (nIdx === 0 ? 0.27 : 0.73) : (0.17 + nIdx * 0.33));
       return {
         x: Math.round(gx + 8 + fracStage * (gw - 16)),
@@ -2568,9 +4269,9 @@
       ? run.routeHistory[run.routeHistory.length - 1]
       : null;
 
-    for (let st = 0; st < ROUTE_STAGES.length - 1; st++) {
-      const nodes = ROUTE_STAGES[st];
-      const nextNodes = ROUTE_STAGES[st + 1];
+    for (let st = 0; st < stages.length - 1; st++) {
+      const nodes = stages[st];
+      const nextNodes = stages[st + 1];
       nodes.forEach((nd, nIdx) => {
         const pFrom = getPos(st, nIdx);
         const fromVisited = !!visitedMap[`${st}_${nIdx}`];
@@ -2609,11 +4310,11 @@
 
     const jawIcon = getSpriteCanvas('ui_jaw', UI_SPRITES.dangerJaw);
     const compactNode = gh < 105;
-    const nw = isMobileUI ? 54 : 58;
+    const nw = isMobileUI ? Math.min(54, Math.max(44, Math.floor((gw - 16) / stages.length) - 2)) : 58;
     const nh = compactNode ? 17 : 26;
 
-    for (let st = 0; st < ROUTE_STAGES.length; st++) {
-      ROUTE_STAGES[st].forEach((nd, nIdx) => {
+    for (let st = 0; st < stages.length; st++) {
+      stages[st].forEach((nd, nIdx) => {
         const pos = getPos(st, nIdx);
         const visited = !!visitedMap[`${st}_${nIdx}`];
         const isCurrentActive = !interactive && run.stageIndex === st && run.nodeIndex === nIdx;
@@ -2649,25 +4350,27 @@
         ctx.lineWidth = isSelected ? 2 : 1;
         ctx.strokeRect(nx + 0.5, ny + 0.5, nw - 1, nh - 1);
 
-        drawBalticFlag(ctx, nd.flagId || 'estonia', nx + 3, compactNode ? ny + 5 : ny + 3, 9, 6);
         if (!compactNode) {
-          drawPixelText(ctx, nd.depth, nx + nw - 2, ny + 3, 1, isSelected ? PALETTE.WHITE : PALETTE.ICE_BLUE, 'right');
+          if (nd.isBossWave) {
+            ctx.drawImage(jawIcon, nx + 4, ny + 3);
+          } else {
+            ctx.fillStyle = nd.danger >= 4 ? PALETTE.CORAL : PALETTE.BRIGHT_BLUE;
+            ctx.fillRect(nx + 4, ny + 4, 4, 4);
+          }
+          drawPixelText(ctx, nd.depth, nx + nw - 3, ny + 3, 1, isSelected ? PALETTE.WHITE : PALETTE.ICE_BLUE, 'right');
         }
 
-        const shortName = nd.est.split(' ')[0].slice(0, compactNode ? 6 : 8);
+        const maxNodeChars = Math.max(4, Math.floor((nw - 4) / 6));
+        const shortName = zoneName(nd).split(' ')[0].slice(0, maxNodeChars);
         drawPixelText(
           ctx,
           shortName,
-          compactNode ? nx + 15 : pos.x,
+          pos.x,
           compactNode ? ny + 5 : ny + nh - 9,
           1,
           (isSelected || visited || isCurrentActive) ? PALETTE.WHITE : PALETTE.SILVER,
-          compactNode ? 'left' : 'center'
+          'center'
         );
-
-        if (nd.isBossWave && !compactNode) {
-          ctx.drawImage(jawIcon, nx + 15, ny + 2);
-        }
 
         if (isSelectable) {
           registerBtn(nx - 4, ny - 4, nw + 8, nh + 8, () => {
@@ -2690,6 +4393,8 @@
     ctx.fillStyle = PALETTE.ABYSS;
     ctx.fillRect(0, 0, VIEW_W, VIEW_H);
 
+    const level = getCurrentLevel();
+    const stages = level.stages;
     const avail = run.availableNodes || [0];
     if (mapCursor >= avail.length) mapCursor = 0;
 
@@ -2706,11 +4411,11 @@
     if (consumeKey('Digit3') && avail.length >= 3) { mapCursor = 2; window.audio.sfxClick(); }
 
     const chosenNodeIdx = avail[mapCursor];
-    const selectedZone = ROUTE_STAGES[run.pendingStage][chosenNodeIdx];
+    const selectedZone = stages[run.pendingStage][chosenNodeIdx];
 
     if (isMobileUI) {
       drawPanel(6, 4, VIEW_W - 12, 20, PALETTE.BLACK, PALETTE.WHITE, PALETTE.BLUE);
-      drawPixelText(ctx, `ETAPP ${run.pendingStage + 1}/5 - VALI TEEKOND`, VIEW_W / 2, 11, 1, PALETTE.WHITE, 'center');
+      drawPixelText(ctx, L(`LVL ${level.index + 1}/3: ${lvlName(level)} (${run.pendingStage + 1}/${stages.length})`, `TASE ${level.index + 1}/3: ${lvlName(level)} (${run.pendingStage + 1}/${stages.length})`), VIEW_W / 2, 11, 1, PALETTE.WHITE, 'center');
 
       const infoH = 30;
       const btnH = 24;
@@ -2719,30 +4424,30 @@
 
       const infoY = 26 + graphH + 2;
       drawPanel(6, infoY, VIEW_W - 12, infoH, PALETTE.BLACK, PALETTE.WHITE, PALETTE.BLUE);
-      drawBalticFlag(ctx, selectedZone.flagId || 'estonia', 12, infoY + 4, 14, 9);
-      drawPixelText(ctx, `${selectedZone.est} (${selectedZone.depth})`, 30, infoY + 5, 1, PALETTE.SWE_GOLD);
-      drawPixelText(ctx, `OHT:${'*'.repeat(selectedZone.danger)}`, VIEW_W - 12, infoY + 5, 1, PALETTE.CORAL, 'right');
-      drawPixelText(ctx, selectedZone.bonusDesc, VIEW_W / 2, infoY + 18, 1, PALETTE.ICE_BLUE, 'center');
+      drawPixelText(ctx, `${zoneName(selectedZone)} (${selectedZone.depth})`, 12, infoY + 5, 1, PALETTE.SWE_GOLD);
+      drawPixelText(ctx, L(`RISK:${'*'.repeat(selectedZone.danger)}`, `OHT:${'*'.repeat(selectedZone.danger)}`), VIEW_W - 12, infoY + 5, 1, PALETTE.CORAL, 'right');
+      const mobBonusTxt = zoneBonus(selectedZone, isBossSeen(level.bossId));
+      drawPixelText(ctx, mobBonusTxt, VIEW_W / 2, infoY + 18, 1, PALETTE.ICE_BLUE, 'center');
 
       const btnY = VIEW_H - btnH - 4;
       if (avail.length > 1) {
         const switchW = 74;
         drawPanel(6, btnY, switchW, btnH, PALETTE.DARK_NAVY, PALETTE.WHITE, PALETTE.BLACK);
-        drawPixelText(ctx, 'VAHETA', 6 + switchW / 2, btnY + 9, 1, PALETTE.WHITE, 'center');
+        drawPixelText(ctx, L('SWITCH', 'VAHETA'), 6 + switchW / 2, btnY + 9, 1, PALETTE.WHITE, 'center');
         registerBtn(6, btnY, switchW, btnH, () => {
           mapCursor = (mapCursor + 1) % avail.length;
           window.audio.sfxClick();
         });
 
         drawPanel(84, btnY, VIEW_W - 90, btnH, PALETTE.BLUE, PALETTE.WHITE, PALETTE.BLACK);
-        drawPixelText(ctx, 'SUKELDU!', 84 + (VIEW_W - 90) / 2, btnY + 5, 2, PALETTE.WHITE, 'center');
+        drawPixelText(ctx, L('DIVE!', 'SUKELDU!'), 84 + (VIEW_W - 90) / 2, btnY + 5, 2, PALETTE.WHITE, 'center');
         registerBtn(84, btnY, VIEW_W - 90, btnH, () => {
           window.audio.sfxSelect();
           startWaveNode(run.pendingStage, chosenNodeIdx);
         });
       } else {
         drawPanel(6, btnY, VIEW_W - 12, btnH, PALETTE.BLUE, PALETTE.WHITE, PALETTE.BLACK);
-        drawPixelText(ctx, 'SUKELDU!', VIEW_W / 2, btnY + 5, 2, PALETTE.WHITE, 'center');
+        drawPixelText(ctx, L('DIVE!', 'SUKELDU!'), VIEW_W / 2, btnY + 5, 2, PALETTE.WHITE, 'center');
         registerBtn(6, btnY, VIEW_W - 12, btnH, () => {
           window.audio.sfxSelect();
           startWaveNode(run.pendingStage, chosenNodeIdx);
@@ -2751,25 +4456,44 @@
       return;
     }
 
-    // Arvuti teekonnakaart
+    // Desktop route map
     drawPanel(12, 6, 456, 26, PALETTE.BLACK, PALETTE.WHITE, PALETTE.BLUE);
-    drawEstonianFlag(ctx, 20, 11, 20, 5);
-    const loopTxt = run.loopCount > 0 ? ` (RING +${run.loopCount})` : '';
-    drawPixelText(ctx, `VALI LÄÄNEMERE TEEKOND - ETAPP ${run.pendingStage + 1}/5${loopTxt}`, VIEW_W / 2 + 6, 15, 1, PALETTE.WHITE, 'center');
+    const loopTxt = run.loopCount > 0 ? L(` (LOOP +${run.loopCount})`, ` (RING +${run.loopCount})`) : '';
+    drawPixelText(ctx, L(`LEVEL ${level.index + 1}/3: ${lvlName(level)} - STAGE ${run.pendingStage + 1}/${stages.length}${loopTxt}`, `TASE ${level.index + 1}/3: ${lvlName(level)} - ETAPP ${run.pendingStage + 1}/${stages.length}${loopTxt}`), VIEW_W / 2, 15, 1, PALETTE.WHITE, 'center');
 
     drawBalticRouteGraph(true, 12, 36, 456, 126);
 
     drawPanel(12, 166, 456, 62, PALETTE.BLACK, PALETTE.WHITE, PALETTE.BLUE);
-    drawBalticFlag(ctx, selectedZone.flagId || 'estonia', 22, 173, 18, 12);
-    drawPixelText(ctx, `${selectedZone.est} (${selectedZone.sub}) - ${selectedZone.depth}`, 46, 174, 1, PALETTE.SWE_GOLD);
-    drawPixelText(ctx, `OHT:${'*'.repeat(selectedZone.danger)}`, 460, 174, 1, selectedZone.danger >= 4 ? PALETTE.CORAL : PALETTE.WHITE, 'right');
+    drawPixelText(ctx, `${zoneName(selectedZone)} (${zoneSub(selectedZone)}) - ${selectedZone.depth}`, 22, 174, 1, PALETTE.SWE_GOLD);
+    drawPixelText(ctx, L(`RISK:${'*'.repeat(selectedZone.danger)}`, `OHT:${'*'.repeat(selectedZone.danger)}`), 460, 174, 1, selectedZone.danger >= 4 ? PALETTE.CORAL : PALETTE.WHITE, 'right');
 
-    const curStrength = Math.abs(selectedZone.currentX) >= 16 ? 'TUGEV' : (Math.abs(selectedZone.currentX) >= 9 ? 'KESKMINE' : 'VAIKNE');
-    drawPixelText(ctx, `VETIKAD: ${selectedZone.groves} PUHMAST   HOOVUS: ${curStrength}   SIHT: ${selectedZone.quota} PKT`, 22, 191, 1, PALETTE.ICE_BLUE);
-    drawPixelText(ctx, `OMADUS: ${selectedZone.bonusDesc}`, 22, 207, 1, PALETTE.WHITE);
+    const bossLabel = isBossSeen(level.bossId) ? lvlBoss(level) : '???';
+    let envLine;
+    if (level.theme === 'northsea') {
+      envLine = L(
+        `REEFS: ${selectedZone.reefs || 6}   UPWELLINGS: ${selectedZone.upwellings || 4}   BOSS: ${bossLabel}`,
+        `KARID: ${selectedZone.reefs || 6}   TÕUSUVOOLUD: ${selectedZone.upwellings || 4}   BOSS: ${bossLabel}`
+      );
+    } else if (level.theme === 'atlantic') {
+      envLine = L(
+        `SPIRES: ${selectedZone.seamounts || 5}   GULF FLOW: ${selectedZone.jetstreams || 2}   EDDIES: ${selectedZone.eddies || 4}   BOSS: ${bossLabel}`,
+        `MÄED: ${selectedZone.seamounts || 5}   GOLFIVOOG: ${selectedZone.jetstreams || 2}   KEERISED: ${selectedZone.eddies || 4}   BOSS: ${bossLabel}`
+      );
+    } else {
+      const curStrength = Math.abs(selectedZone.currentX) >= 16
+        ? L('STRONG', 'TUGEV')
+        : (Math.abs(selectedZone.currentX) >= 9 ? L('MEDIUM', 'KESKMINE') : L('CALM', 'VAIKNE'));
+      envLine = L(
+        `KELP: ${selectedZone.groves}   FLOW: ${curStrength}   GOAL: ${selectedZone.quota} PTS   BOSS: ${bossLabel}`,
+        `VETIKAD: ${selectedZone.groves}   HOOVUS: ${curStrength}   SIHT: ${selectedZone.quota} PKT   BOSS: ${bossLabel}`
+      );
+    }
+    const deskBonusTxt = zoneBonus(selectedZone, isBossSeen(level.bossId));
+    drawPixelText(ctx, envLine, 22, 191, 1, PALETTE.ICE_BLUE);
+    drawPixelText(ctx, L(`TRAIT: ${deskBonusTxt}`, `OMADUS: ${deskBonusTxt}`), 22, 207, 1, PALETTE.WHITE);
 
     drawPanel(12, 233, 152, 28, PALETTE.BLACK, PALETTE.BLUE, PALETTE.BLACK);
-    drawPixelText(ctx, avail.length > 1 ? `[^/V] ${avail.length} HARU` : '[ESC] KATKESTA', 88, 243, 1, PALETTE.SILVER, 'center');
+    drawPixelText(ctx, avail.length > 1 ? L(`[^/V] ${avail.length} ROUTES`, `[^/V] ${avail.length} HARU`) : L('[ESC] ABORT', '[ESC] KATKESTA'), 88, 243, 1, PALETTE.SILVER, 'center');
     registerBtn(12, 233, 152, 28, () => {
       if (avail.length > 1) {
         mapCursor = (mapCursor + 1) % avail.length;
@@ -2781,7 +4505,7 @@
     });
 
     drawPanel(172, 233, 296, 28, PALETTE.BLUE, PALETTE.WHITE, PALETTE.BLACK);
-    drawPixelText(ctx, `[TÜHIK / ENTER] SUKELDU: ${selectedZone.est}!`, 320, 243, 1, PALETTE.WHITE, 'center');
+    drawPixelText(ctx, L(`[SPACE / ENTER] DIVE: ${zoneName(selectedZone)}!`, `[TÜHIK / ENTER] SUKELDU: ${zoneName(selectedZone)}!`), 320, 243, 1, PALETTE.WHITE, 'center');
     registerBtn(172, 233, 296, 28, () => {
       window.audio.sfxSelect();
       startWaveNode(run.pendingStage, chosenNodeIdx);
@@ -2791,7 +4515,7 @@
     if (consumeKey('Space', 'Enter')) { window.audio.sfxSelect(); startWaveNode(run.pendingStage, chosenNodeIdx); }
   }
 
-  // Avamenüü (100% eesti keeles)
+  // Avamenüü — KALAMÄNG (100% eesti keeles, 1 mängija, saavutustega!)
   function updateAndRenderTitle() {
     uiButtons = [];
 
@@ -2804,61 +4528,77 @@
     ctx.fillStyle = PALETTE.BLACK;
     ctx.fillRect(0, b1 + b2, VIEW_W, VIEW_H - b1 - b2);
 
-    const showcase = ['herring', 'perch', 'flounder', 'garfish', 'cod', 'pike', 'salmon', 'stickleback'];
+    const showcase = ['herring', 'perch', 'mackerel', 'flounder', 'redfish', 'pike', 'tuna', 'sardine'];
     for (let i = 0; i < showcase.length; i++) {
       const fx = ((animClock * (22 + (i % 4) * 9) + i * 72) % (VIEW_W + 80)) - 40;
       const fy = 26 + (i * 25) % Math.max(80, VIEW_H - 70);
       drawFishEntity(showcase[i], fx, fy, 20 + (i % 4) * 5, 1, Math.floor(animClock * 6 + i) % 2);
     }
 
+    const achDone = getUnlockedCount(saveData.achievements);
+
     if (isMobileUI) {
       drawPanel(8, 6, VIEW_W - 16, 44, PALETTE.BLACK, PALETTE.WHITE, PALETTE.BLUE);
-      drawEstonianFlag(ctx, 18, 15, 22, 4);
-      drawEstonianFlag(ctx, VIEW_W - 40, 15, 22, 4);
-      drawPixelText(ctx, 'LÄÄNEMERI', VIEW_W / 2, 13, 2, PALETTE.WHITE, 'center', PALETTE.BLUE);
-      drawPixelText(ctx, 'SÖÖ VÄIKSEMAID KALU JA KASVA SUUREKS!', VIEW_W / 2, 34, 1, PALETTE.ICE_BLUE, 'center');
+      drawFishEntity('herring', 28, 22, 24, 1, Math.floor(animClock * 5) % 2);
+      drawFishEntity('mackerel', VIEW_W - 28, 22, 24, -1, Math.floor(animClock * 5 + 1) % 2);
+      drawPixelText(ctx, L('FISH GAME', 'KALAMÄNG'), VIEW_W / 2, 12, 2, PALETTE.WHITE, 'center', PALETTE.BLUE);
+      drawPixelText(ctx, L('BALTIC -> NORTH SEA -> ATLANTIC!', 'LÄÄNEMERI -> PÕHJAMERI -> ATLANDI!'), VIEW_W / 2, 34, 1, PALETTE.ICE_BLUE, 'center');
 
       const mobItems = [
-        { label: 'MÄNGI', action: () => { playerCount = 1; state = 'lobby'; window.audio.sfxSelect(); } },
-        { label: 'PÜHAMU', action: () => { shrinePage = 0; state = 'shrine'; window.audio.sfxSelect(); } },
-        { label: 'KALAD', action: () => { codexPage = 0; state = 'codex'; window.audio.sfxSelect(); } }
+        { label: L('PLAY', 'MÄNGI'), action: () => { state = 'lobby'; window.audio.sfxSelect(); } },
+        { label: L('SHRINE', 'PÜHAMU'), action: () => { shrinePage = 0; state = 'shrine'; window.audio.sfxSelect(); } },
+        { label: L('CODEX', 'KALAD'), action: () => { codexPage = 0; state = 'codex'; window.audio.sfxSelect(); } },
+        { label: L(`ACHIEV. ${achDone}/${ACHIEVEMENTS.length}`, `SAAVUT. ${achDone}/${ACHIEVEMENTS.length}`), action: () => { achPage = 0; state = 'achievements'; window.audio.sfxSelect(); } }
       ];
 
-      const btnW = Math.min(220, VIEW_W - 24);
-      const btnH = 26;
-      const gap = 6;
-      const startY = 56;
-
+      const areaY = 56;
+      const colW = Math.floor((VIEW_W - 22) / 2);
+      const rowH = 42;
       mobItems.forEach((it, idx) => {
-        const bx = Math.round((VIEW_W - btnW) / 2);
-        const by = startY + idx * (btnH + gap);
-        drawPanel(bx, by, btnW, btnH, idx === 0 ? PALETTE.BLUE : PALETTE.ABYSS, PALETTE.WHITE, PALETTE.BLUE);
-        drawPixelText(ctx, it.label, VIEW_W / 2, by + 6, 2, PALETTE.WHITE, 'center');
-        registerBtn(bx, by, btnW, btnH, it.action);
+        const col = idx % 2;
+        const row = Math.floor(idx / 2);
+        const bx = 8 + col * (colW + 6);
+        const by = areaY + row * (rowH + 6);
+        drawPanel(bx, by, colW, rowH, idx === 0 ? PALETTE.BLUE : PALETTE.ABYSS, idx === 0 ? PALETTE.WHITE : PALETTE.BLUE, PALETTE.DARK_NAVY);
+        drawPixelText(ctx, it.label, bx + colW / 2, by + 17, 1, idx === 3 ? PALETTE.SWE_GOLD : PALETTE.WHITE, 'center');
+        registerBtn(bx, by, colW, rowH, it.action);
       });
 
-      drawPanel(8, VIEW_H - 28, VIEW_W - 16, 23, PALETTE.ABYSS, PALETTE.BLUE, PALETTE.BLACK);
+      const barY = VIEW_H - 28;
+      const sfxW = 62;
+      const langW = 38;
+      const statW = VIEW_W - 16 - sfxW - langW - 8;
+      drawPanel(8, barY, statW, 23, PALETTE.ABYSS, PALETTE.BLUE, PALETTE.BLACK);
       const pearlSprite = getSpriteCanvas('ui_pearl', UI_SPRITES.pearl);
-      ctx.drawImage(pearlSprite, 15, VIEW_H - 21);
-      drawPixelText(ctx, `${saveData.pearls} PÄRLIT   REKORD:${saveData.bestMass || 0}SM`, 28, VIEW_H - 19, 1, PALETTE.SWE_GOLD);
-      drawPixelText(ctx, `HELI:${window.audio.muted ? 'MAAS' : 'SEES'}`, VIEW_W - 15, VIEW_H - 19, 1, PALETTE.ICE_BLUE, 'right');
-      registerBtn(VIEW_W - 88, VIEW_H - 28, 80, 23, () => { window.audio.toggleMute(); });
+      ctx.drawImage(pearlSprite, 14, barY + 7);
+      drawPixelText(ctx, `${saveData.pearls}  ${saveData.bestMass || 0}CM`, 26, barY + 9, 1, PALETTE.SWE_GOLD);
+
+      const langX = 8 + statW + 4;
+      drawPanel(langX, barY, langW, 23, PALETTE.DARK_NAVY, PALETTE.SWE_GOLD, PALETTE.BLACK);
+      drawPixelText(ctx, isEt() ? 'ET' : 'EN', langX + langW / 2, barY + 9, 1, PALETTE.SWE_GOLD, 'center');
+      registerBtn(langX, barY, langW, 23, toggleLang);
+
+      const sfxX = langX + langW + 4;
+      drawPanel(sfxX, barY, sfxW, 23, PALETTE.ABYSS, PALETTE.BLUE, PALETTE.BLACK);
+      drawPixelText(ctx, L(window.audio.muted ? 'SFX:OFF' : 'SFX:ON', window.audio.muted ? 'HELI:EI' : 'HELI:JA'), sfxX + sfxW / 2, barY + 9, 1, PALETTE.ICE_BLUE, 'center');
+      registerBtn(sfxX, barY, sfxW, 23, () => { window.audio.toggleMute(); });
       return;
     }
 
-    // Arvuti avamenüü (1-3 mängijat)
-    drawPanel(48, 16, 384, 76, PALETTE.BLACK, PALETTE.WHITE, PALETTE.BLUE);
-    drawEstonianFlag(ctx, 62, 28, 30, 6);
-    drawEstonianFlag(ctx, 388, 28, 30, 6);
+    // Desktop Title Menu (Single-Player)
+    drawPanel(48, 12, 384, 70, PALETTE.BLACK, PALETTE.WHITE, PALETTE.BLUE);
+    drawFishEntity('herring', 82, 36, 36, 1, Math.floor(animClock * 5) % 2);
+    drawFishEntity('tuna', 398, 36, 38, -1, Math.floor(animClock * 5 + 1) % 2);
 
-    drawPixelText(ctx, 'LÄÄNEMERI', VIEW_W / 2, 26, 3, PALETTE.WHITE, 'center', PALETTE.BLUE);
-    drawPixelText(ctx, 'EESTI PIKSLIKALA SEIKLUS (1-3 MÄNGIJAT)', VIEW_W / 2, 56, 1, PALETTE.ICE_BLUE, 'center');
-    drawPixelText(ctx, 'SÖÖ VÄIKSEMAID KALU * PEITU VETIKATESSE * SÖÖSTA SABASSE!', VIEW_W / 2, 71, 1, PALETTE.SWE_GOLD, 'center');
+    drawPixelText(ctx, L('FISH GAME', 'KALAMÄNG'), VIEW_W / 2, 20, 3, PALETTE.WHITE, 'center', PALETTE.BLUE);
+    drawPixelText(ctx, L('BALTIC SEA -> NORTH SEA -> ATLANTIC OCEAN', 'LÄÄNEMERI -> PÕHJAMERI -> ATLANDI OOKEAN'), VIEW_W / 2, 50, 1, PALETTE.ICE_BLUE, 'center');
+    drawPixelText(ctx, L('EAT FISH * UNLOCK SPECIES & COLORS * BEAT BOSSES!', 'SÖÖ KALU * AVA LIIKE & VÄRVE * ALISTA BOSSID!'), VIEW_W / 2, 64, 1, PALETTE.SWE_GOLD, 'center');
 
     const items = [
-      { label: 'SUKELDU MÄNGIMA (1-3M)', action: () => { state = 'lobby'; window.audio.sfxSelect(); } },
-      { label: `HÕBEVALGE PÜHAMU [${saveData.pearls} PÄRLIT]`, action: () => { state = 'shrine'; window.audio.sfxSelect(); } },
-      { label: 'LÄÄNEMERE KALAD', action: () => { state = 'codex'; window.audio.sfxSelect(); } }
+      { label: L('PLAY GAME', 'SUKELDU MÄNGIMA'), action: () => { state = 'lobby'; window.audio.sfxSelect(); } },
+      { label: L(`PEARL SHRINE [${saveData.pearls} PEARLS]`, `HÕBEVALGE PÜHAMU [${saveData.pearls} PÄRLIT]`), action: () => { state = 'shrine'; window.audio.sfxSelect(); } },
+      { label: L('SEA SPECIES CODEX', 'MERELIIKIDE KOGU'), action: () => { codexPage = 0; state = 'codex'; window.audio.sfxSelect(); } },
+      { label: L(`ACHIEVEMENTS [${achDone}/${ACHIEVEMENTS.length}]`, `SAAVUTUSED [${achDone}/${ACHIEVEMENTS.length}]`), action: () => { achPage = 0; state = 'achievements'; window.audio.sfxSelect(); } }
     ];
 
     if (consumeKey('ArrowUp', 'KeyW')) { titleCursor = (titleCursor + items.length - 1) % items.length; window.audio.sfxClick(); }
@@ -2867,232 +4607,244 @@
 
     items.forEach((it, idx) => {
       const bx = 110;
-      const by = 108 + idx * 34;
+      const by = 92 + idx * 31;
       const bw = 260;
-      const bh = 26;
+      const bh = 25;
       const sel = idx === titleCursor;
       drawPanel(bx, by, bw, bh, sel ? PALETTE.BLUE : PALETTE.ABYSS, sel ? PALETTE.WHITE : PALETTE.BLUE, PALETTE.BLACK);
-      drawPixelText(ctx, sel ? `> ${it.label} <` : it.label, VIEW_W / 2, by + 9, 1, PALETTE.WHITE, 'center');
+      drawPixelText(ctx, sel ? `> ${it.label} <` : it.label, VIEW_W / 2, by + 9, 1, (idx === 3 && !sel) ? PALETTE.SWE_GOLD : PALETTE.WHITE, 'center');
       registerBtn(bx, by, bw, bh, () => {
         titleCursor = idx;
         it.action();
       });
     });
 
-    drawPanel(20, 226, 440, 34, PALETTE.ABYSS, PALETTE.BLUE, PALETTE.BLACK);
+    drawPanel(20, 224, 368, 36, PALETTE.ABYSS, PALETTE.BLUE, PALETTE.BLACK);
     const pearlSprite = getSpriteCanvas('ui_pearl', UI_SPRITES.pearl);
-    ctx.drawImage(pearlSprite, 29, 233);
-    drawPixelText(ctx, `PÄRLID:${saveData.pearls}   REKORD:${saveData.bestMass || 0}SM   VÕIDUD:${saveData.victories || 0}`, 43, 235, 1, PALETTE.WHITE);
-    drawPixelText(ctx, `[M] HELI:${window.audio.muted ? 'MAAS' : 'SEES'}   [C] PILT:${crtEnabled ? 'KINESKOOP' : 'PUHAS'}   HIIR VÕI KLAVIATUUR`, 43, 248, 1, PALETTE.ICE_BLUE);
-    registerBtn(20, 226, 210, 34, () => { window.audio.toggleMute(); });
-    registerBtn(230, 226, 230, 34, () => {
-      crtEnabled = !crtEnabled;
-      if (crtWrap) crtWrap.classList.toggle('crt-on', crtEnabled);
-      window.audio.sfxClick();
-    });
+    ctx.drawImage(pearlSprite, 29, 231);
+    const fishCnt = getUnlockedCount(saveData.unlockedFish);
+    const palCnt = getUnlockedCount(saveData.unlockedPalettes);
+    drawPixelText(
+      ctx,
+      L(
+        `PEARLS:${saveData.pearls}  BEST:${saveData.bestMass || 0}CM  FISH:${fishCnt}/${PLAYABLE_SPECIES.length}  CLR:${palCnt}/${FISH_PALETTES.length}`,
+        `PÄRLID:${saveData.pearls}  REK:${saveData.bestMass || 0}CM  KALAD:${fishCnt}/${PLAYABLE_SPECIES.length}  VÄRV:${palCnt}/${FISH_PALETTES.length}`
+      ),
+      43, 233, 1, PALETTE.WHITE
+    );
+    drawPixelText(
+      ctx,
+      L(
+        `[M] SOUND:${window.audio.muted ? 'OFF' : 'ON'}   WINS:${saveData.victories || 0}   ACH:${achDone}/${ACHIEVEMENTS.length}`,
+        `[M] HELI:${window.audio.muted ? 'MAAS' : 'SEES'}   VÕIDUD:${saveData.victories || 0}   SAAV:${achDone}/${ACHIEVEMENTS.length}`
+      ),
+      43, 247, 1, PALETTE.ICE_BLUE
+    );
+    registerBtn(20, 224, 368, 36, () => { window.audio.toggleMute(); });
+
+    drawPanel(394, 224, 66, 36, PALETTE.DARK_NAVY, PALETTE.SWE_GOLD, PALETTE.BLACK);
+    drawPixelText(ctx, L('[L] LANG', '[L] KEEL'), 427, 232, 1, PALETTE.ICE_BLUE, 'center');
+    drawPixelText(ctx, isEt() ? 'ET > EN' : 'EN > ET', 427, 246, 1, PALETTE.SWE_GOLD, 'center');
+    registerBtn(394, 224, 66, 36, toggleLang);
   }
 
-  // Kala ja lipuvärvide valik (Mobiilis 1 mängija rõhtpaigutus; arvutis 1-3 mängijat)
+  // Ühe mängija kala ja ookeani värvipaleti valik (haruldusega avatavad kalad & paletid!)
   function updateAndRenderLobby() {
     uiButtons = [];
     ctx.fillStyle = PALETTE.ABYSS;
     ctx.fillRect(0, 0, VIEW_W, VIEW_H);
 
-    if (isMobileUI) {
-      playerCount = 1;
-      const spec = PLAYABLE_SPECIES[playerChoices[0]];
-      const skin = BALTIC_SKINS[playerSkins[0] % BALTIC_SKINS.length];
+    const spec = PLAYABLE_SPECIES[selectedFishIdx % PLAYABLE_SPECIES.length];
+    const pal = FISH_PALETTES[selectedPaletteIdx % FISH_PALETTES.length];
+    const fishOpen = isFishUnlocked(spec.id);
+    const palOpen = isPaletteUnlocked(pal.id);
+    const canStart = fishOpen && palOpen;
+    const fRarity = RARITY_INFO[spec.rarity] || RARITY_INFO.common;
+    const pRarity = RARITY_INFO[pal.rarity] || RARITY_INFO.common;
 
+    const tryDive = () => {
+      if (!canStart) {
+        window.audio.sfxHurt();
+        return;
+      }
+      window.audio.sfxSelect();
+      startNewRun();
+    };
+
+    if (isMobileUI) {
       drawPanel(6, 5, VIEW_W - 12, 21, PALETTE.BLACK, PALETTE.WHITE, PALETTE.BLUE);
-      drawPixelText(ctx, 'VALI OMA KALA JA LIPUVÄRVID', VIEW_W / 2, 12, 1, PALETTE.WHITE, 'center');
+      drawPixelText(ctx, L(`FISH (${getUnlockedCount(saveData.unlockedFish)}/${PLAYABLE_SPECIES.length}) & COLOR (${getUnlockedCount(saveData.unlockedPalettes)}/${FISH_PALETTES.length})`, `KALA (${getUnlockedCount(saveData.unlockedFish)}/${PLAYABLE_SPECIES.length}) & VÄRV (${getUnlockedCount(saveData.unlockedPalettes)}/${FISH_PALETTES.length})`), VIEW_W / 2, 12, 1, PALETTE.WHITE, 'center');
 
       const cardX = 6;
       const cardY = 29;
       const cardW = VIEW_W - 12;
       const cardH = VIEW_H - 62;
-      drawPanel(cardX, cardY, cardW, cardH, PALETTE.DARK_NAVY, PALETTE.WHITE, PALETTE.BLUE);
+      drawPanel(cardX, cardY, cardW, cardH, PALETTE.DARK_NAVY, fishOpen ? PALETTE.WHITE : PALETTE.DEEP_BLUE, PALETTE.BLUE);
 
-      // Left half: animated fish + < > buttons; Right half: name, flag, stats!
-      const fishCX = Math.round(cardX + cardW * 0.30);
-      const fishCY = Math.round(cardY + cardH * 0.46);
-      drawFishEntity(spec.sprite, fishCX, fishCY, 54, 1, Math.floor(animClock * 6) % 2, skin.map);
+      const fishCX = Math.round(cardX + cardW * 0.26);
+      const fishCY = Math.round(cardY + cardH * 0.44);
+      ctx.save();
+      if (!fishOpen) ctx.globalAlpha = 0.30;
+      drawFishEntity(spec.sprite, fishCX, fishCY, 48, 1, Math.floor(animClock * 6) % 2, palOpen ? pal.map : null);
+      ctx.restore();
+      if (!fishOpen) {
+        drawPixelText(ctx, L('LOCKED', 'LUKUS'), fishCX, fishCY - 3, 1, PALETTE.CORAL, 'center');
+      }
 
-      drawPanel(cardX + 8, fishCY - 16, 28, 32, PALETTE.BLACK, PALETTE.WHITE, PALETTE.BLUE);
-      drawPixelText(ctx, '<', cardX + 22, fishCY - 7, 2, PALETTE.WHITE, 'center');
-      registerBtn(cardX + 6, fishCY - 18, 32, 36, () => {
-        playerChoices[0] = (playerChoices[0] + PLAYABLE_SPECIES.length - 1) % PLAYABLE_SPECIES.length;
+      drawPanel(cardX + 6, fishCY - 16, 26, 32, PALETTE.BLACK, PALETTE.WHITE, PALETTE.BLUE);
+      drawPixelText(ctx, '<', cardX + 19, fishCY - 7, 2, PALETTE.WHITE, 'center');
+      registerBtn(cardX + 4, fishCY - 18, 30, 36, () => {
+        selectedFishIdx = (selectedFishIdx + PLAYABLE_SPECIES.length - 1) % PLAYABLE_SPECIES.length;
         window.audio.sfxClick();
       });
 
-      const rightArrowX = Math.round(cardX + cardW * 0.52);
-      drawPanel(rightArrowX, fishCY - 16, 28, 32, PALETTE.BLACK, PALETTE.WHITE, PALETTE.BLUE);
-      drawPixelText(ctx, '>', rightArrowX + 14, fishCY - 7, 2, PALETTE.WHITE, 'center');
-      registerBtn(rightArrowX - 2, fishCY - 18, 32, 36, () => {
-        playerChoices[0] = (playerChoices[0] + 1) % PLAYABLE_SPECIES.length;
+      const rightArrowX = Math.round(cardX + cardW * 0.42);
+      drawPanel(rightArrowX, fishCY - 16, 26, 32, PALETTE.BLACK, PALETTE.WHITE, PALETTE.BLUE);
+      drawPixelText(ctx, '>', rightArrowX + 13, fishCY - 7, 2, PALETTE.WHITE, 'center');
+      registerBtn(rightArrowX - 2, fishCY - 18, 30, 36, () => {
+        selectedFishIdx = (selectedFishIdx + 1) % PLAYABLE_SPECIES.length;
         window.audio.sfxClick();
       });
 
-      drawPixelText(ctx, spec.desc, VIEW_W / 2, cardY + cardH - 13, 1, PALETTE.SILVER, 'center');
+      const eatenMob = (saveData.eatenBySpecies && saveData.eatenBySpecies[spec.id]) || 0;
+      const footTxt = fishOpen ? fishDesc(spec) : L(`EAT THIS FISH AT SEA: ${eatenMob}/${spec.unlockEats}`, `SÖÖ SEDA KALA MERES: ${eatenMob}/${spec.unlockEats}`);
+      drawPixelText(ctx, footTxt, VIEW_W / 2, cardY + cardH - 13, 1, fishOpen ? PALETTE.SILVER : PALETTE.SWE_GOLD, 'center');
 
-      const infoCX = Math.round(cardX + cardW * 0.77);
-      drawPixelText(ctx, spec.estName, infoCX, cardY + 12, 2, PALETTE.WHITE, 'center');
-      drawPixelText(ctx, spec.subName, infoCX, cardY + 30, 1, PALETTE.ICE_BLUE, 'center');
+      const rightAreaStart = rightArrowX + 32;
+      const rightAreaW = cardX + cardW - 6 - rightAreaStart;
+      const infoCX = Math.round(rightAreaStart + rightAreaW / 2);
+      const mobFishName = fishName(spec);
+      const mobNameScale = (mobFishName.length * 12 - 2) <= rightAreaW ? 2 : 1;
+      drawPixelText(ctx, mobFishName, infoCX, mobNameScale === 2 ? cardY + 9 : cardY + 13, mobNameScale, fishOpen ? PALETTE.WHITE : PALETTE.SILVER, 'center');
+      drawPixelText(ctx, `[${rarityLabel(spec.rarity)}]`, infoCX, cardY + 27, 1, fRarity.color, 'center');
 
-      const flagBtnW = Math.min(138, Math.round(cardW * 0.40));
-      const flagBtnX = Math.round(infoCX - flagBtnW / 2);
-      const flagBtnY = cardY + 44;
-      drawPanel(flagBtnX, flagBtnY, flagBtnW, 24, PALETTE.BLACK, PALETTE.SWE_GOLD, PALETTE.BLACK);
-      drawBalticFlag(ctx, skin.id, flagBtnX + 7, flagBtnY + 5, 18, 13);
-      drawPixelText(ctx, `${skin.name} >`, flagBtnX + 31, flagBtnY + 9, 1, PALETTE.SWE_GOLD);
-      registerBtn(flagBtnX, flagBtnY, flagBtnW, 24, () => {
-        playerSkins[0] = (playerSkins[0] + 1) % BALTIC_SKINS.length;
+      const palBtnW = Math.min(144, rightAreaW);
+      const palBtnX = Math.round(infoCX - palBtnW / 2);
+      const palBtnY = cardY + 41;
+      drawPanel(palBtnX, palBtnY, palBtnW, 24, PALETTE.BLACK, palOpen ? PALETTE.SWE_GOLD : PALETTE.DEEP_BLUE, PALETTE.BLACK);
+      drawPaletteSwatch(ctx, pal.swatches, palBtnX + 6, palBtnY + 6, 18, 12);
+      const maxPalChars = Math.max(6, Math.floor((palBtnW - 38) / 6));
+      const palLabel = palOpen ? palName(pal).slice(0, maxPalChars) : L('LOCKED', 'LUKUS');
+      drawPixelText(ctx, `${palLabel}>`, palBtnX + 28, palBtnY + 9, 1, palOpen ? PALETTE.SWE_GOLD : PALETTE.CORAL);
+      registerBtn(palBtnX, palBtnY, palBtnW, 24, () => {
+        selectedPaletteIdx = (selectedPaletteIdx + 1) % FISH_PALETTES.length;
         window.audio.sfxClick();
       });
 
-      const spdTxt = `KIIRUS:${Math.round(spec.speedMult * 100)}%`;
-      const jawTxt = `LÕUAD:${Math.round(spec.biteMult * 100)}%`;
-      drawPixelText(ctx, `${spdTxt} ${jawTxt}`, infoCX, flagBtnY + 33, 1, PALETTE.ICE_BLUE, 'center');
+      const spdTxt = L(`SPD:${Math.round(spec.speedMult * 100)}%`, `K:${Math.round(spec.speedMult * 100)}%`);
+      const jawTxt = L(`JAW:${Math.round(spec.biteMult * 100)}%`, `LÕUG:${Math.round(spec.biteMult * 100)}%`);
+      drawPixelText(ctx, `${spdTxt} ${jawTxt}`, infoCX, palBtnY + 32, 1, PALETTE.ICE_BLUE, 'center');
 
       const botY = VIEW_H - 30;
       drawPanel(6, botY, 70, 25, PALETTE.BLACK, PALETTE.BLUE, PALETTE.BLACK);
-      drawPixelText(ctx, 'TAGASI', 41, botY + 9, 1, PALETTE.WHITE, 'center');
+      drawPixelText(ctx, L('BACK', 'TAGASI'), 41, botY + 9, 1, PALETTE.WHITE, 'center');
       registerBtn(6, botY, 70, 25, () => { state = 'title'; window.audio.sfxClick(); });
 
-      drawPanel(82, botY, VIEW_W - 88, 25, PALETTE.BLUE, PALETTE.WHITE, PALETTE.BLACK);
-      drawPixelText(ctx, 'SUKELDU!', 82 + (VIEW_W - 88) / 2, botY + 5, 2, PALETTE.WHITE, 'center');
-      registerBtn(82, botY, VIEW_W - 88, 25, () => { window.audio.sfxSelect(); startNewRun(); });
+      drawPanel(82, botY, VIEW_W - 88, 25, canStart ? PALETTE.BLUE : PALETTE.DARK_NAVY, canStart ? PALETTE.WHITE : PALETTE.DEEP_BLUE, PALETTE.BLACK);
+      drawPixelText(ctx, canStart ? L('DIVE!', 'SUKELDU!') : L('LOCKED!', 'LUKUS!'), 82 + (VIEW_W - 88) / 2, botY + 5, 2, canStart ? PALETTE.WHITE : PALETTE.SILVER, 'center');
+      registerBtn(82, botY, VIEW_W - 88, 25, tryDive);
       return;
     }
 
-    // Arvuti 1-3 mängija valik
+    // Desktop single-player lobby (2 spacious panels: Fish + Ocean Color Palette)
+    if (consumeKey('KeyA', 'ArrowLeft')) { selectedFishIdx = (selectedFishIdx + PLAYABLE_SPECIES.length - 1) % PLAYABLE_SPECIES.length; window.audio.sfxClick(); }
+    if (consumeKey('KeyD', 'ArrowRight')) { selectedFishIdx = (selectedFishIdx + 1) % PLAYABLE_SPECIES.length; window.audio.sfxClick(); }
+    if (consumeKey('KeyW', 'ArrowUp')) { selectedPaletteIdx = (selectedPaletteIdx + FISH_PALETTES.length - 1) % FISH_PALETTES.length; window.audio.sfxClick(); }
+    if (consumeKey('KeyS', 'ArrowDown')) { selectedPaletteIdx = (selectedPaletteIdx + 1) % FISH_PALETTES.length; window.audio.sfxClick(); }
+    if (consumeKey('KeyT')) { mouseControl = !mouseControl; window.audio.sfxClick(); }
+    if (consumeKey('Escape')) { state = 'title'; window.audio.sfxClick(); return; }
+    if (consumeKey('Space', 'Enter')) { tryDive(); return; }
+
     drawPanel(14, 8, 452, 26, PALETTE.BLACK, PALETTE.WHITE, PALETTE.BLUE);
-    drawEstonianFlag(ctx, 22, 13, 20, 5);
-    drawPixelText(ctx, 'VALI MÄNGIJAD (1-3), KALA JA LÄÄNEMERE LIPUVÄRVID', VIEW_W / 2 + 6, 17, 1, PALETTE.WHITE, 'center');
+    drawPixelText(ctx, L(`SELECT FISH (${getUnlockedCount(saveData.unlockedFish)}/${PLAYABLE_SPECIES.length}) & COLOR PALETTE (${getUnlockedCount(saveData.unlockedPalettes)}/${FISH_PALETTES.length})`, `VALI KALA (${getUnlockedCount(saveData.unlockedFish)}/${PLAYABLE_SPECIES.length}) JA VÄRVIPALETT (${getUnlockedCount(saveData.unlockedPalettes)}/${FISH_PALETTES.length})`), VIEW_W / 2, 17, 1, PALETTE.WHITE, 'center');
 
-    for (let n = 1; n <= 3; n++) {
-      const bx = 102 + (n - 1) * 96;
-      const by = 39;
-      const active = playerCount === n;
-      drawPanel(bx, by, 84, 19, active ? PALETTE.BLUE : PALETTE.BLACK, active ? PALETTE.WHITE : PALETTE.DEEP_BLUE, PALETTE.BLACK);
-      drawPixelText(ctx, `${n} MÄNGIJA${n > 1 ? 'T' : ''}`, bx + 42, by + 6, 1, PALETTE.WHITE, 'center');
-      registerBtn(bx, by, 84, 19, () => {
-        playerCount = n;
-        window.audio.sfxClick();
-      });
+    // Left Panel: Playable Fish Selector
+    const fx = 14, fy = 40, fw = 256, fh = 186;
+    drawPanel(fx, fy, fw, fh, PALETTE.DARK_NAVY, fishOpen ? PALETTE.WHITE : PALETTE.DEEP_BLUE, PALETTE.BLUE);
+    drawPixelText(ctx, L('[A/D OR </>] SELECT FISH', '[A/D VÕI </>] VALI KALA'), fx + fw / 2, fy + 8, 1, PALETTE.SILVER, 'center');
+
+    ctx.save();
+    if (!fishOpen) ctx.globalAlpha = 0.28;
+    drawFishEntity(spec.sprite, fx + fw / 2, fy + 56, 66, 1, Math.floor(animClock * 6) % 2, palOpen ? pal.map : null);
+    ctx.restore();
+    if (!fishOpen) {
+      drawPixelText(ctx, L('LOCKED', 'LUKUS'), fx + fw / 2, fy + 50, 2, PALETTE.CORAL, 'center');
     }
 
-    if (consumeKey('Digit1')) { playerCount = 1; window.audio.sfxClick(); }
-    if (consumeKey('Digit2')) { playerCount = 2; window.audio.sfxClick(); }
-    if (consumeKey('Digit3')) { playerCount = 3; window.audio.sfxClick(); }
-    if (consumeKey('KeyT')) { p3MouseMode = !p3MouseMode; window.audio.sfxClick(); }
+    drawPanel(fx + 10, fy + 40, 24, 30, PALETTE.BLACK, PALETTE.WHITE, PALETTE.BLUE);
+    drawPixelText(ctx, '<', fx + 22, fy + 48, 2, PALETTE.WHITE, 'center');
+    registerBtn(fx + 8, fy + 38, 28, 34, () => {
+      selectedFishIdx = (selectedFishIdx + PLAYABLE_SPECIES.length - 1) % PLAYABLE_SPECIES.length;
+      window.audio.sfxClick();
+    });
 
-    if (consumeKey('KeyA')) { playerChoices[0] = (playerChoices[0] + PLAYABLE_SPECIES.length - 1) % PLAYABLE_SPECIES.length; window.audio.sfxClick(); }
-    if (consumeKey('KeyD')) { playerChoices[0] = (playerChoices[0] + 1) % PLAYABLE_SPECIES.length; window.audio.sfxClick(); }
-    if (consumeKey('KeyW')) { playerSkins[0] = (playerSkins[0] + 1) % BALTIC_SKINS.length; window.audio.sfxClick(); }
-    if (consumeKey('KeyS')) { playerSkins[0] = (playerSkins[0] + BALTIC_SKINS.length - 1) % BALTIC_SKINS.length; window.audio.sfxClick(); }
+    drawPanel(fx + fw - 34, fy + 40, 24, 30, PALETTE.BLACK, PALETTE.WHITE, PALETTE.BLUE);
+    drawPixelText(ctx, '>', fx + fw - 22, fy + 48, 2, PALETTE.WHITE, 'center');
+    registerBtn(fx + fw - 36, fy + 38, 28, 34, () => {
+      selectedFishIdx = (selectedFishIdx + 1) % PLAYABLE_SPECIES.length;
+      window.audio.sfxClick();
+    });
 
-    if (playerCount >= 2) {
-      if (consumeKey('ArrowLeft')) { playerChoices[1] = (playerChoices[1] + PLAYABLE_SPECIES.length - 1) % PLAYABLE_SPECIES.length; window.audio.sfxClick(); }
-      if (consumeKey('ArrowRight')) { playerChoices[1] = (playerChoices[1] + 1) % PLAYABLE_SPECIES.length; window.audio.sfxClick(); }
-      if (consumeKey('ArrowUp')) { playerSkins[1] = (playerSkins[1] + 1) % BALTIC_SKINS.length; window.audio.sfxClick(); }
-      if (consumeKey('ArrowDown')) { playerSkins[1] = (playerSkins[1] + BALTIC_SKINS.length - 1) % BALTIC_SKINS.length; window.audio.sfxClick(); }
+    drawPixelText(ctx, `${fishName(spec)} - ${fishSub(spec)}`, fx + fw / 2, fy + 94, 1, fishOpen ? PALETTE.WHITE : PALETTE.SILVER, 'center');
+    const regNames = isEt() ? ['LÄÄNEMERI', 'PÕHJAMERI', 'ATLANDI'] : ['BALTIC SEA', 'NORTH SEA', 'ATLANTIC'];
+    drawPixelText(ctx, `[${rarityLabel(spec.rarity)}] * ${regNames[spec.region || 0]}`, fx + fw / 2, fy + 108, 1, fRarity.color, 'center');
+
+    const statLine1 = L(`SPEED:${Math.round(spec.speedMult * 100)}%   JAWS:${Math.round(spec.biteMult * 100)}%`, `KIIRUS:${Math.round(spec.speedMult * 100)}%   LÕUAD:${Math.round(spec.biteMult * 100)}%`);
+    const statLine2 = L(`HP:+${spec.hpBonus}   TAIL:${Math.round((spec.tailMult || 1) * 100)}%   GROW:${Math.round(spec.massMult * 100)}%`, `ELU:+${spec.hpBonus}   SABA:${Math.round((spec.tailMult || 1) * 100)}%   KASV:${Math.round(spec.massMult * 100)}%`);
+    drawPixelText(ctx, statLine1, fx + fw / 2, fy + 125, 1, PALETTE.ICE_BLUE, 'center');
+    drawPixelText(ctx, statLine2, fx + fw / 2, fy + 138, 1, PALETTE.ICE_BLUE, 'center');
+
+    if (fishOpen) {
+      drawPixelText(ctx, fishDesc(spec), fx + fw / 2, fy + 157, 1, PALETTE.OFF_WHITE, 'center');
+      drawPixelText(ctx, L('UNLOCKED!', 'AVATUD!'), fx + fw / 2, fy + 171, 1, PALETTE.MOSS_GREEN, 'center');
     } else {
-      if (consumeKey('ArrowLeft')) { playerChoices[0] = (playerChoices[0] + PLAYABLE_SPECIES.length - 1) % PLAYABLE_SPECIES.length; window.audio.sfxClick(); }
-      if (consumeKey('ArrowRight')) { playerChoices[0] = (playerChoices[0] + 1) % PLAYABLE_SPECIES.length; window.audio.sfxClick(); }
-      if (consumeKey('ArrowUp')) { playerSkins[0] = (playerSkins[0] + 1) % BALTIC_SKINS.length; window.audio.sfxClick(); }
-      if (consumeKey('ArrowDown')) { playerSkins[0] = (playerSkins[0] + BALTIC_SKINS.length - 1) % BALTIC_SKINS.length; window.audio.sfxClick(); }
+      const eatenSoFar = (saveData.eatenBySpecies && saveData.eatenBySpecies[spec.id]) || 0;
+      drawPixelText(ctx, L('EAT THIS FISH AT SEA!', 'SÖÖ SEDA KALA MERES!'), fx + fw / 2, fy + 157, 1, PALETTE.SWE_GOLD, 'center');
+      drawPixelText(ctx, L(`EATEN: ${eatenSoFar}/${spec.unlockEats}`, `SÖÖDUD: ${eatenSoFar}/${spec.unlockEats}`), fx + fw / 2, fy + 171, 1, PALETTE.SILVER, 'center');
     }
 
-    if (playerCount >= 3) {
-      if (consumeKey('KeyJ', 'Numpad4')) { playerChoices[2] = (playerChoices[2] + PLAYABLE_SPECIES.length - 1) % PLAYABLE_SPECIES.length; window.audio.sfxClick(); }
-      if (consumeKey('KeyL', 'Numpad6')) { playerChoices[2] = (playerChoices[2] + 1) % PLAYABLE_SPECIES.length; window.audio.sfxClick(); }
-      if (consumeKey('KeyI', 'Numpad8')) { playerSkins[2] = (playerSkins[2] + 1) % BALTIC_SKINS.length; window.audio.sfxClick(); }
-      if (consumeKey('KeyK', 'Numpad5')) { playerSkins[2] = (playerSkins[2] + BALTIC_SKINS.length - 1) % BALTIC_SKINS.length; window.audio.sfxClick(); }
-    }
+    // Right Panel: Ocean Color Palette Selector + Controls
+    const px = 278, py = 40, pw = 188, ph = 186;
+    drawPanel(px, py, pw, ph, PALETTE.DARK_NAVY, palOpen ? PALETTE.SWE_GOLD : PALETTE.DEEP_BLUE, PALETTE.BLUE);
+    drawPixelText(ctx, L('[W/S OR ^/V] COLOR PALETTE', '[W/S VÕI ^/V] VÄRVIPALETT'), px + pw / 2, py + 8, 1, PALETTE.SILVER, 'center');
 
-    const controlsText = [
-      'WASD + TÜHIK SÖÖST',
-      'NOOLED + ENTER SÖÖST',
-      p3MouseMode ? 'HIIR + KLÕPS SÖÖST' : 'IJKL + U/O SÖÖST'
-    ];
-    const cycleHint = [
-      '[A/D] KALA [W/S] LIPP',
-      '[</>] KALA [^/V] LIPP',
-      '[J/L] KALA [I/K] LIPP'
-    ];
+    drawPaletteSwatch(ctx, pal.swatches, px + pw / 2 - 36, py + 28, 72, 24);
 
-    for (let i = 0; i < 3; i++) {
-      const cardX = 14 + i * 152;
-      const cardY = 63;
-      const cardW = 148;
-      const cardH = 162;
-      const active = i < playerCount;
+    drawPanel(px + 10, py + 26, 22, 28, PALETTE.BLACK, PALETTE.WHITE, PALETTE.BLUE);
+    drawPixelText(ctx, '<', px + 21, py + 33, 2, PALETTE.WHITE, 'center');
+    registerBtn(px + 8, py + 24, 26, 32, () => {
+      selectedPaletteIdx = (selectedPaletteIdx + FISH_PALETTES.length - 1) % FISH_PALETTES.length;
+      window.audio.sfxClick();
+    });
 
-      drawPanel(cardX, cardY, cardW, cardH, active ? PALETTE.DARK_NAVY : PALETTE.BLACK, active ? PALETTE.WHITE : PALETTE.DEEP_BLUE, active ? PALETTE.BLUE : PALETTE.BLACK);
+    drawPanel(px + pw - 32, py + 26, 22, 28, PALETTE.BLACK, PALETTE.WHITE, PALETTE.BLUE);
+    drawPixelText(ctx, '>', px + pw - 21, py + 33, 2, PALETTE.WHITE, 'center');
+    registerBtn(px + pw - 34, py + 24, 26, 32, () => {
+      selectedPaletteIdx = (selectedPaletteIdx + 1) % FISH_PALETTES.length;
+      window.audio.sfxClick();
+    });
 
-      if (!active) {
-        drawPixelText(ctx, `MÄNGIJA ${i + 1}`, cardX + cardW / 2, cardY + 56, 1, PALETTE.DEEP_BLUE, 'center');
-        drawPixelText(ctx, `VAJUTA [${i + 1}] VÕI KLÕPSA`, cardX + cardW / 2, cardY + 76, 1, PALETTE.ICE_BLUE, 'center');
-        drawPixelText(ctx, 'LIITUMISEKS!', cardX + cardW / 2, cardY + 90, 1, PALETTE.ICE_BLUE, 'center');
-        registerBtn(cardX, cardY, cardW, cardH, () => {
-          playerCount = i + 1;
-          window.audio.sfxSelect();
-        });
-      } else {
-        const spec = PLAYABLE_SPECIES[playerChoices[i]];
-        const skin = BALTIC_SKINS[playerSkins[i] % BALTIC_SKINS.length];
+    drawPixelText(ctx, palName(pal), px + pw / 2, py + 62, 1, palOpen ? PALETTE.SWE_GOLD : PALETTE.SILVER, 'center');
+    drawPixelText(ctx, `[${rarityLabel(pal.rarity)}]`, px + pw / 2, py + 76, 1, pRarity.color, 'center');
+    drawPixelText(ctx, palOpen ? L('PALETTE UNLOCKED!', 'PALETT AVATUD!') : L('LOCKED - EAT FISH AT SEA!', 'LUKUS - SÖÖ KALU MERES!'), px + pw / 2, py + 92, 1, palOpen ? PALETTE.MOSS_GREEN : PALETTE.CORAL, 'center');
 
-        drawPixelText(ctx, `MÄNGIJA ${i + 1}`, cardX + cardW / 2, cardY + 6, 1, skin.badge, 'center');
-        drawPixelText(ctx, cycleHint[i], cardX + cardW / 2, cardY + 17, 1, PALETTE.SILVER, 'center');
-
-        drawFishEntity(spec.sprite, cardX + cardW / 2, cardY + 46, 42, 1, Math.floor(animClock * 6) % 2, skin.map);
-
-        drawPixelText(ctx, '<', cardX + 10, cardY + 40, 2, PALETTE.WHITE);
-        drawPixelText(ctx, '>', cardX + cardW - 20, cardY + 40, 2, PALETTE.WHITE);
-        registerBtn(cardX + 4, cardY + 28, 28, 34, () => {
-          playerChoices[i] = (playerChoices[i] + PLAYABLE_SPECIES.length - 1) % PLAYABLE_SPECIES.length;
-          window.audio.sfxClick();
-        });
-        registerBtn(cardX + cardW - 32, cardY + 28, 28, 34, () => {
-          playerChoices[i] = (playerChoices[i] + 1) % PLAYABLE_SPECIES.length;
-          window.audio.sfxClick();
-        });
-
-        drawPixelText(ctx, `${spec.estName} - ${spec.subName}`, cardX + cardW / 2, cardY + 72, 1, PALETTE.WHITE, 'center');
-
-        drawPanel(cardX + 8, cardY + 83, cardW - 16, 18, PALETTE.BLACK, PALETTE.BLUE, PALETTE.BLACK);
-        drawBalticFlag(ctx, skin.id, cardX + 14, cardY + 87, 14, 10);
-        drawPixelText(ctx, skin.name, cardX + 34, cardY + 89, 1, PALETTE.SWE_GOLD);
-        registerBtn(cardX + 8, cardY + 83, cardW - 16, 18, () => {
-          playerSkins[i] = (playerSkins[i] + 1) % BALTIC_SKINS.length;
-          window.audio.sfxClick();
-        });
-
-        const spdTxt = `KIIR:${Math.round(spec.speedMult * 100)}%`;
-        const jawTxt = `LÕUG:${Math.round(spec.biteMult * 100)}%`;
-        drawPixelText(ctx, `${spdTxt} ${jawTxt} ELU:+${spec.hpBonus}`, cardX + cardW / 2, cardY + 107, 1, PALETTE.ICE_BLUE, 'center');
-        drawPixelText(ctx, controlsText[i], cardX + cardW / 2, cardY + 123, 1, PALETTE.WHITE, 'center');
-
-        if (i === 2) {
-          drawPixelText(ctx, '[T] HIIR M3 JAOKS', cardX + cardW / 2, cardY + 139, 1, PALETTE.ICE_BLUE, 'center');
-          registerBtn(cardX + 10, cardY + 135, cardW - 20, 16, () => {
-            p3MouseMode = !p3MouseMode;
-            window.audio.sfxClick();
-          });
-        }
-      }
-    }
+    // Controls Box inside Right Panel
+    drawPanel(px + 8, py + 112, pw - 16, 64, PALETTE.BLACK, PALETTE.BLUE, PALETTE.BLACK);
+    drawPixelText(ctx, L('CONTROLS:', 'JUHTIMINE:'), px + pw / 2, py + 119, 1, PALETTE.ICE_BLUE, 'center');
+    drawPixelText(ctx, L('WASD / ARROWS + SPACE', 'WASD / NOOLED + TÜHIK'), px + pw / 2, py + 133, 1, PALETTE.WHITE, 'center');
+    drawPixelText(ctx, L(`[T] MOUSE: ${mouseControl ? 'ON' : 'OFF'}`, `[T] HIIR: ${mouseControl ? 'SEES' : 'MAAS'}`), px + pw / 2, py + 152, 1, mouseControl ? PALETTE.SWE_GOLD : PALETTE.SILVER, 'center');
+    registerBtn(px + 8, py + 146, pw - 16, 28, () => {
+      mouseControl = !mouseControl;
+      window.audio.sfxClick();
+    });
 
     drawPanel(14, 233, 118, 27, PALETTE.BLACK, PALETTE.BLUE, PALETTE.BLACK);
-    drawPixelText(ctx, '[ESC] TAGASI', 73, 243, 1, PALETTE.WHITE, 'center');
+    drawPixelText(ctx, L('[ESC] BACK', '[ESC] TAGASI'), 73, 243, 1, PALETTE.WHITE, 'center');
     registerBtn(14, 233, 118, 27, () => { state = 'title'; window.audio.sfxClick(); });
 
-    drawPanel(144, 233, 322, 27, PALETTE.BLUE, PALETTE.WHITE, PALETTE.BLACK);
-    drawPixelText(ctx, '[TÜHIK / ENTER] SUKELDU LÄÄNEMERRE!', 305, 243, 1, PALETTE.WHITE, 'center');
-    registerBtn(144, 233, 322, 27, () => { window.audio.sfxSelect(); startNewRun(); });
-
-    if (consumeKey('Escape')) { state = 'title'; window.audio.sfxClick(); }
-    if (consumeKey('Space', 'Enter')) { window.audio.sfxSelect(); startNewRun(); }
+    drawPanel(144, 233, 322, 27, canStart ? PALETTE.BLUE : PALETTE.DARK_NAVY, canStart ? PALETTE.WHITE : PALETTE.DEEP_BLUE, PALETTE.BLACK);
+    drawPixelText(ctx, canStart ? L('[SPACE / ENTER] DIVE IN!', '[TÜHIK / ENTER] SUKELDU MÄNGIMA!') : L('SELECT AN UNLOCKED FISH & PALETTE!', 'VALI AVATUD KALA JA VÄRVIPALETT!'), 305, 243, 1, canStart ? PALETTE.WHITE : PALETTE.CORAL, 'center');
+    registerBtn(144, 233, 322, 27, tryDive);
   }
 
   // Hõbevalge Pühamu — Püsivad uuendused (100% eesti keeles)
@@ -3119,9 +4871,11 @@
 
     if (isMobileUI) {
       drawPanel(6, 5, VIEW_W - 12, 22, PALETTE.BLACK, PALETTE.WHITE, PALETTE.BLUE);
-      drawPixelText(ctx, 'HÕBEVALGE PÜHAMU', 14, 13, 1, PALETTE.WHITE);
-      ctx.drawImage(pearlSprite, VIEW_W - 76, 11);
-      drawPixelText(ctx, `${saveData.pearls} PÄRLIT`, VIEW_W - 63, 13, 1, PALETTE.SWE_GOLD);
+      drawPixelText(ctx, L('PEARL SHRINE', 'HÕBEVALGE PÜHAMU'), 14, 13, 1, PALETTE.WHITE);
+      const pearlTxt = L(`${saveData.pearls} PEARLS`, `${saveData.pearls} PÄRLIT`);
+      const pearlTxtW = pearlTxt.length * 6 - 1;
+      ctx.drawImage(pearlSprite, VIEW_W - 12 - pearlTxtW - 13, 11);
+      drawPixelText(ctx, pearlTxt, VIEW_W - 12, 13, 1, PALETTE.SWE_GOLD, 'right');
 
       const pageItems = PERM_UPGRADES.slice(shrinePage * 4, shrinePage * 4 + 4);
       const areaY = 31;
@@ -3142,15 +4896,15 @@
         const canAfford = !maxed && saveData.pearls >= cost;
 
         drawPanel(bx, by, bw, bh, canAfford ? PALETTE.DARK_NAVY : PALETTE.BLACK, canAfford ? PALETTE.SWE_GOLD : PALETTE.BLUE, PALETTE.BLACK);
-        drawPixelText(ctx, upg.est, bx + 6, by + 6, 1, PALETTE.WHITE);
-        drawPixelText(ctx, upg.shortDesc, bx + 6, by + 18, 1, PALETTE.ICE_BLUE);
+        drawPixelText(ctx, upgName(upg), bx + 6, by + 6, 1, PALETTE.WHITE);
+        drawPixelText(ctx, upgShort(upg), bx + 6, by + 18, 1, PALETTE.ICE_BLUE);
 
         const pipY = by + bh - 13;
         for (let r = 0; r < upg.maxLevel; r++) {
           ctx.fillStyle = r < lvl ? PALETTE.SWE_GOLD : PALETTE.DEEP_BLUE;
           ctx.fillRect(bx + 6 + r * 11, pipY, 8, 6);
         }
-        drawPixelText(ctx, maxed ? 'MAKS' : `HIND:${cost}`, bx + bw - 6, pipY, 1, maxed ? PALETTE.SILVER : (canAfford ? PALETTE.SWE_GOLD : PALETTE.BLUE), 'right');
+        drawPixelText(ctx, maxed ? L('MAX', 'MAKS') : L(`COST:${cost}`, `HIND:${cost}`), bx + bw - 6, pipY, 1, maxed ? PALETTE.SILVER : (canAfford ? PALETTE.SWE_GOLD : PALETTE.BLUE), 'right');
 
         registerBtn(bx, by, bw, bh, () => { tryBuy(realIdx); });
       });
@@ -3158,26 +4912,27 @@
       const botY = VIEW_H - 29;
       const w3 = Math.floor((VIEW_W - 20) / 3);
       drawPanel(6, botY, w3, 24, PALETTE.BLACK, PALETTE.BLUE, PALETTE.BLACK);
-      drawPixelText(ctx, 'TAGASI', 6 + w3 / 2, botY + 9, 1, PALETTE.WHITE, 'center');
+      drawPixelText(ctx, L('BACK', 'TAGASI'), 6 + w3 / 2, botY + 9, 1, PALETTE.WHITE, 'center');
       registerBtn(6, botY, w3, 24, () => { state = 'title'; window.audio.sfxClick(); });
 
       drawPanel(10 + w3, botY, w3, 24, PALETTE.DARK_NAVY, PALETTE.WHITE, PALETTE.BLACK);
-      drawPixelText(ctx, `LK ${shrinePage + 1}/2 >`, 10 + w3 + w3 / 2, botY + 9, 1, PALETTE.SWE_GOLD, 'center');
+      drawPixelText(ctx, L(`PG ${shrinePage + 1}/2 >`, `LK ${shrinePage + 1}/2 >`), 10 + w3 + w3 / 2, botY + 9, 1, PALETTE.SWE_GOLD, 'center');
       registerBtn(10 + w3, botY, w3, 24, () => { shrinePage = (shrinePage + 1) % 2; window.audio.sfxClick(); });
 
       drawPanel(14 + w3 * 2, botY, VIEW_W - 20 - w3 * 2, 24, PALETTE.BLUE, PALETTE.WHITE, PALETTE.BLACK);
-      drawPixelText(ctx, 'MÄNGIMA', 14 + w3 * 2 + (VIEW_W - 20 - w3 * 2) / 2, botY + 9, 1, PALETTE.WHITE, 'center');
-      registerBtn(14 + w3 * 2, botY, VIEW_W - 20 - w3 * 2, 24, () => { playerCount = 1; state = 'lobby'; window.audio.sfxSelect(); });
+      drawPixelText(ctx, L('PLAY', 'MÄNGIMA'), 14 + w3 * 2 + (VIEW_W - 20 - w3 * 2) / 2, botY + 9, 1, PALETTE.WHITE, 'center');
+      registerBtn(14 + w3 * 2, botY, VIEW_W - 20 - w3 * 2, 24, () => { state = 'lobby'; window.audio.sfxSelect(); });
       return;
     }
 
-    // Arvuti Pühamu
+    // Desktop Shrine
     drawPanel(12, 8, 456, 28, PALETTE.BLACK, PALETTE.WHITE, PALETTE.BLUE);
-    drawEstonianFlag(ctx, 20, 14, 20, 5);
-    drawPixelText(ctx, 'HÕBEVALGE PÜHAMU - PÜSIVAD VÕIMED', 48, 18, 1, PALETTE.WHITE);
+    drawPixelText(ctx, L('PEARL SHRINE - PERMANENT UPGRADES', 'HÕBEVALGE PÜHAMU - PÜSIVAD VÕIMED'), 22, 18, 1, PALETTE.WHITE);
 
-    ctx.drawImage(pearlSprite, 372, 17);
-    drawPixelText(ctx, `${saveData.pearls} PÄRLIT`, 386, 18, 1, PALETTE.ICE_BLUE);
+    const pTxt = L(`${saveData.pearls} PEARLS`, `${saveData.pearls} PÄRLIT`);
+    const pTxtW = pTxt.length * 6 - 1;
+    ctx.drawImage(pearlSprite, 458 - pTxtW - 14, 17);
+    drawPixelText(ctx, pTxt, 458, 18, 1, PALETTE.ICE_BLUE, 'right');
 
     if (consumeKey('ArrowUp', 'KeyW')) { shrineCursor = (shrineCursor + 6) % 8; window.audio.sfxClick(); }
     if (consumeKey('ArrowDown', 'KeyS')) { shrineCursor = (shrineCursor + 2) % 8; window.audio.sfxClick(); }
@@ -3209,15 +4964,15 @@
         sel ? PALETTE.BLUE : PALETTE.BLACK
       );
 
-      drawPixelText(ctx, upg.est, bx + 7, by + 6, 1, PALETTE.WHITE);
-      drawPixelText(ctx, upg.desc, bx + 7, by + 17, 1, PALETTE.ICE_BLUE);
+      drawPixelText(ctx, upgName(upg), bx + 7, by + 6, 1, PALETTE.WHITE);
+      drawPixelText(ctx, upgDesc(upg), bx + 7, by + 17, 1, PALETTE.ICE_BLUE);
 
       for (let r = 0; r < upg.maxLevel; r++) {
         ctx.fillStyle = r < lvl ? PALETTE.SWE_GOLD : PALETTE.DEEP_BLUE;
         ctx.fillRect(bx + 7 + r * 11, by + 29, 8, 6);
       }
 
-      const costLabel = maxed ? 'MAKSIMUM' : `HIND:${cost}`;
+      const costLabel = maxed ? L('MAXED', 'MAKSIMUM') : L(`COST:${cost}`, `HIND:${cost}`);
       drawPixelText(ctx, costLabel, bx + bw - 8, by + 29, 1, maxed ? PALETTE.SILVER : (canAfford ? PALETTE.SWE_GOLD : PALETTE.BLUE), 'right');
 
       registerBtn(bx, by, bw, bh, () => {
@@ -3227,39 +4982,54 @@
     });
 
     drawPanel(12, 232, 128, 28, PALETTE.BLACK, PALETTE.BLUE, PALETTE.BLACK);
-    drawPixelText(ctx, '[ESC] PEAMENÜÜ', 76, 242, 1, PALETTE.WHITE, 'center');
+    drawPixelText(ctx, L('[ESC] MAIN MENU', '[ESC] PEAMENÜÜ'), 76, 242, 1, PALETTE.WHITE, 'center');
     registerBtn(12, 232, 128, 28, () => { confirmReset = false; state = 'title'; window.audio.sfxClick(); });
 
     drawPanel(148, 232, 198, 28, PALETTE.BLUE, PALETTE.WHITE, PALETTE.BLACK);
-    drawPixelText(ctx, 'SUKELDU MÄNGIMA >', 247, 242, 1, PALETTE.WHITE, 'center');
+    drawPixelText(ctx, L('DIVE IN TO PLAY >', 'SUKELDU MÄNGIMA >'), 247, 242, 1, PALETTE.WHITE, 'center');
     registerBtn(148, 232, 198, 28, () => { confirmReset = false; state = 'lobby'; window.audio.sfxSelect(); });
 
     drawPanel(354, 232, 114, 28, PALETTE.BLACK, PALETTE.DEEP_BLUE, PALETTE.BLACK);
-    drawPixelText(ctx, confirmReset ? 'KINDEL? KLÕPSA!' : 'NULLI SEIS', 411, 242, 1, confirmReset ? PALETTE.CRIMSON : PALETTE.SILVER, 'center');
+    drawPixelText(ctx, confirmReset ? L('SURE? CLICK!', 'KINDEL? KLÕPSA!') : L('RESET SAVE', 'NULLI SEIS'), 411, 242, 1, confirmReset ? PALETTE.CRIMSON : PALETTE.SILVER, 'center');
     registerBtn(354, 232, 114, 28, () => {
       if (!confirmReset) {
         confirmReset = true;
         window.audio.sfxClick();
       } else {
+        const keepLang = saveData.lang;
         localStorage.removeItem(SAVE_KEY);
+        localStorage.removeItem(LEGACY_SAVE_KEY);
         saveData = loadSave();
+        if (keepLang) {
+          saveData.lang = keepLang;
+          writeSave();
+        }
+        selectedFishIdx = 0;
+        selectedPaletteIdx = 0;
         confirmReset = false;
         window.audio.sfxDeath();
       }
     });
   }
 
-  // Läänemere kalade välimääraja (100% eesti keeles)
+  // 3 mere regiooni liikide välimääraja (Läänemeri, Põhjameri, Atlandi ookean + 3 bossi!)
   function updateAndRenderCodex() {
     uiButtons = [];
     ctx.fillStyle = PALETTE.ABYSS;
     ctx.fillRect(0, 0, VIEW_W, VIEW_H);
 
-    if (isMobileUI) {
-      drawPanel(6, 5, VIEW_W - 12, 22, PALETTE.BLACK, PALETTE.WHITE, PALETTE.BLUE);
-      drawPixelText(ctx, `LÄÄNEMERE KALAD (${codexPage + 1}/3)`, VIEW_W / 2, 13, 1, PALETTE.WHITE, 'center');
+    const regionNames = isEt()
+      ? ['LÄÄNEMERI', 'PÕHJAMERI', 'ATLANDI OOKEAN']
+      : ['BALTIC SEA', 'NORTH SEA', 'ATLANTIC OCEAN'];
 
+    if (isMobileUI) {
+      const totalPages = Math.ceil(WILD_SPECIES.length / 4);
+      codexPage = ((codexPage % totalPages) + totalPages) % totalPages;
       const slice = WILD_SPECIES.slice(codexPage * 4, codexPage * 4 + 4);
+      const firstReg = slice[0] ? regionNames[slice[0].region || 0] : L('SEA CREATURES', 'MEREELUKAD');
+      drawPanel(6, 5, VIEW_W - 12, 22, PALETTE.BLACK, PALETTE.WHITE, PALETTE.BLUE);
+      drawPixelText(ctx, `${firstReg} (${codexPage + 1}/${totalPages})`, VIEW_W / 2, 13, 1, PALETTE.WHITE, 'center');
+
       const areaY = 31;
       const areaH = VIEW_H - 64;
 
@@ -3271,53 +5041,243 @@
         const bx = 6 + col * (bw + 4);
         const by = areaY + row * (bh + 4);
         const known = !!saveData.discovered[sp.id];
+        const bossVisible = !sp.isBoss || isBossSeen(sp.id);
 
-        drawPanel(bx, by, bw, bh, PALETTE.BLACK, known ? PALETTE.BLUE : PALETTE.DEEP_BLUE, PALETTE.BLACK);
-        drawFishEntity(sp.sprite, bx + 28, by + Math.round(bh / 2), 34, 1, Math.floor(animClock * 5) % 2, null, false);
-        drawPixelText(ctx, known ? sp.estName : '???', bx + 56, by + 7, 1, PALETTE.WHITE);
-        drawPixelText(ctx, known ? sp.roleName : 'AVASTAMATA', bx + 56, by + 19, 1, PALETTE.ICE_BLUE);
-        drawBalticFlag(ctx, sp.flagId, bx + 56, by + 31, 12, 8);
-        drawPixelText(ctx, `${sp.minSize}-${sp.maxSize}SM`, bx + 73, by + 32, 1, PALETTE.SWE_GOLD);
+        drawPanel(bx, by, bw, bh, sp.isBoss ? '#120810' : PALETTE.BLACK, (sp.isBoss && bossVisible) ? PALETTE.SWE_GOLD : (known ? PALETTE.BLUE : PALETTE.DEEP_BLUE), PALETTE.BLACK);
+        const textOffX = bw < 145 ? 44 : 54;
+        const fishOffX = bw < 145 ? 22 : 27;
+        const maxCardChars = Math.max(10, Math.floor((bw - textOffX - 4) / 6));
+        if (bossVisible) {
+          drawFishEntity(sp.sprite, bx + fishOffX, by + Math.round(bh / 2), bw < 145 ? 28 : 34, 1, Math.floor(animClock * 5) % 2, null, false);
+        } else {
+          drawPixelText(ctx, '?', bx + fishOffX, by + Math.round(bh / 2) - 7, 2, PALETTE.DEEP_BLUE, 'center');
+        }
+        const titleTxt = bossVisible ? ((known || sp.isBoss) ? fishName(sp) : '???') : 'BOSS: ???';
+        const roleTxt = bossVisible ? ((known || sp.isBoss) ? fishRole(sp) : L('UNDISCOVERED', 'AVASTAMATA')) : L('UNDISCOVERED', 'AVASTAMATA');
+        drawPixelText(ctx, titleTxt.slice(0, maxCardChars), bx + textOffX, by + 7, 1, (sp.isBoss && bossVisible) ? PALETTE.SWE_GOLD : PALETTE.WHITE);
+        drawPixelText(ctx, roleTxt.slice(0, maxCardChars), bx + textOffX, by + 19, 1, PALETTE.ICE_BLUE);
+        if (bossVisible) {
+          drawPixelText(ctx, `${sp.minSize}-${sp.maxSize}CM`, bx + textOffX, by + 32, 1, PALETTE.SWE_GOLD);
+        } else {
+          drawPixelText(ctx, '??? CM', bx + textOffX, by + 32, 1, PALETTE.DEEP_BLUE);
+        }
       });
 
       const botY = VIEW_H - 29;
       const halfW = Math.floor((VIEW_W - 16) / 2);
       drawPanel(6, botY, halfW, 24, PALETTE.BLACK, PALETTE.BLUE, PALETTE.BLACK);
-      drawPixelText(ctx, 'TAGASI', 6 + halfW / 2, botY + 9, 1, PALETTE.WHITE, 'center');
+      drawPixelText(ctx, L('BACK', 'TAGASI'), 6 + halfW / 2, botY + 9, 1, PALETTE.WHITE, 'center');
       registerBtn(6, botY, halfW, 24, () => { state = 'title'; window.audio.sfxClick(); });
 
       drawPanel(10 + halfW, botY, VIEW_W - 16 - halfW, 24, PALETTE.BLUE, PALETTE.WHITE, PALETTE.BLACK);
-      drawPixelText(ctx, 'JÄRGMINE LK >', 10 + halfW + (VIEW_W - 16 - halfW) / 2, botY + 9, 1, PALETTE.WHITE, 'center');
-      registerBtn(10 + halfW, botY, VIEW_W - 16 - halfW, 24, () => { codexPage = (codexPage + 1) % 3; window.audio.sfxClick(); });
+      drawPixelText(ctx, L('NEXT PAGE >', 'JÄRGMINE LK >'), 10 + halfW + (VIEW_W - 16 - halfW) / 2, botY + 9, 1, PALETTE.WHITE, 'center');
+      registerBtn(10 + halfW, botY, VIEW_W - 16 - halfW, 24, () => { codexPage = (codexPage + 1) % totalPages; window.audio.sfxClick(); });
       return;
     }
 
-    // Arvuti kalade välimääraja
+    // Desktop Codex (4 pages: PG 1 Baltic, PG 2 North Sea, PG 3 Atlantic, PG 4 Bosses)
+    const deskPages = 4;
+    const deskPage = ((codexPage % deskPages) + deskPages) % deskPages;
+    if (consumeKey('ArrowLeft', 'KeyA')) {
+      codexPage = (deskPage + deskPages - 1) % deskPages;
+      window.audio.sfxClick();
+    }
+    if (consumeKey('ArrowRight', 'KeyD')) {
+      codexPage = (deskPage + 1) % deskPages;
+      window.audio.sfxClick();
+    }
+
+    const pageTitles = isEt() ? [
+      'TASE 1: LÄÄNEMERE KALAD (LK 1/4)',
+      'TASE 2: PÕHJAMERE KALAD (LK 2/4)',
+      'TASE 3: ATLANDI OOKEANI KALAD (LK 3/4)',
+      '3 TASEME TIPPBOSSID (LK 4/4)'
+    ] : [
+      'LEVEL 1: BALTIC SEA FISH (PG 1/4)',
+      'LEVEL 2: NORTH SEA FISH (PG 2/4)',
+      'LEVEL 3: ATLANTIC OCEAN FISH (PG 3/4)',
+      '3 LEVEL APEX BOSSES (PG 4/4)'
+    ];
+
     drawPanel(12, 8, 456, 26, PALETTE.BLACK, PALETTE.WHITE, PALETTE.BLUE);
-    drawEstonianFlag(ctx, 20, 13, 20, 5);
-    drawPixelText(ctx, 'LÄÄNEMERE KALAD - LIIKIDE VÄLIMÄÄRAJA', VIEW_W / 2 + 6, 17, 1, PALETTE.WHITE, 'center');
+    drawPixelText(ctx, pageTitles[deskPage], VIEW_W / 2, 17, 1, deskPage === 3 ? PALETTE.SWE_GOLD : PALETTE.WHITE, 'center');
 
-    WILD_SPECIES.forEach((sp, idx) => {
-      const col = idx % 3;
-      const row = Math.floor(idx / 3);
-      const bx = 12 + col * 154;
-      const by = 40 + row * 47;
-      const bw = 148;
-      const bh = 43;
-      const known = !!saveData.discovered[sp.id];
+    if (deskPage < 3) {
+      const regList = WILD_SPECIES.filter(s => !s.isBoss && s.region === deskPage);
+      regList.forEach((sp, idx) => {
+        const col = idx % 3;
+        const row = Math.floor(idx / 3);
+        const bx = 12 + col * 154;
+        const by = 40 + row * 47;
+        const bw = 148;
+        const bh = 43;
+        const known = !!saveData.discovered[sp.id];
 
-      drawPanel(bx, by, bw, bh, PALETTE.BLACK, known ? PALETTE.BLUE : PALETTE.DEEP_BLUE, PALETTE.BLACK);
-      drawFishEntity(sp.sprite, bx + 26, by + 22, Math.min(34, 15 + idx * 1.9), 1, Math.floor(animClock * 5) % 2, null, false);
-      drawPixelText(ctx, known ? sp.estName : '???', bx + 51, by + 6, 1, PALETTE.WHITE);
-      drawPixelText(ctx, known ? sp.roleName : 'AVASTAMATA', bx + 51, by + 17, 1, PALETTE.ICE_BLUE);
-      drawBalticFlag(ctx, sp.flagId, bx + 51, by + 28, 11, 7);
-      drawPixelText(ctx, `${sp.minSize}-${sp.maxSize}SM`, bx + 66, by + 28, 1, PALETTE.SWE_GOLD);
+        drawPanel(bx, by, bw, bh, PALETTE.BLACK, known ? PALETTE.BLUE : PALETTE.DEEP_BLUE, PALETTE.BLACK);
+        drawFishEntity(sp.sprite, bx + 26, by + 22, Math.min(34, 15 + idx * 2.1), 1, Math.floor(animClock * 5) % 2, null, false);
+        drawPixelText(ctx, known ? fishName(sp) : '???', bx + 51, by + 6, 1, PALETTE.WHITE);
+        drawPixelText(ctx, known ? fishRole(sp) : L('UNDISCOVERED', 'AVASTAMATA'), bx + 51, by + 17, 1, PALETTE.ICE_BLUE);
+        drawPixelText(ctx, `${sp.minSize}-${sp.maxSize}CM`, bx + 51, by + 28, 1, PALETTE.SWE_GOLD);
+      });
+    } else {
+      const bosses = WILD_SPECIES.filter(s => s.isBoss);
+      const bossTips = isEt() ? [
+        'TASE 1: LÄÄNEMERI * SOOMUSHIIGLANE * SÖÖSTA SABASSE!',
+        'TASE 2: PÕHJAMERI * TOPELTSÖÖST & LAINELÖÖK!',
+        'TASE 3: ATLANDI OOKEAN * MEELITA MÕÕK SAMBASSE!'
+      ] : [
+        'LVL 1: BALTIC SEA * ARMORED GIANT * DASH ITS TAIL!',
+        'LVL 2: NORTH SEA * DOUBLE LUNGE & WAVE SLAM!',
+        'LVL 3: ATLANTIC * BAIT ITS BLADE INTO SEAMOUNTS!'
+      ];
+      bosses.forEach((sp, idx) => {
+        const bx = 16;
+        const by = 42 + idx * 62;
+        const bw = 448;
+        const bh = 56;
+        const defeated = !!saveData.discovered[sp.id];
+        const seen = isBossSeen(sp.id);
+
+        drawPanel(bx, by, bw, bh, '#09111E', defeated ? PALETTE.SWE_GOLD : (seen ? PALETTE.LAT_CARMINE : PALETTE.DEEP_BLUE), PALETTE.DARK_NAVY);
+        if (seen) {
+          drawFishEntity(sp.sprite, bx + 58, by + 28, 66, 1, Math.floor(animClock * 5) % 2, null, false);
+          drawPixelText(ctx, L(`LEVEL ${idx + 1} BOSS: ${fishName(sp)}`, `TASE ${idx + 1} BOSS: ${fishName(sp)}`), bx + 118, by + 9, 1, PALETTE.SWE_GOLD);
+          drawPixelText(ctx, defeated ? L(`${fishRole(sp)} (${sp.minSize}-${sp.maxSize}CM) * DEFEATED!`, `${fishRole(sp)} (${sp.minSize}-${sp.maxSize}CM) * ALISTATUD!`) : `${fishRole(sp)} (${sp.minSize}-${sp.maxSize}CM)`, bx + 118, by + 24, 1, defeated ? PALETTE.MOSS_GREEN : PALETTE.ICE_BLUE);
+          drawPixelText(ctx, bossTips[idx], bx + 118, by + 39, 1, PALETTE.WHITE);
+        } else {
+          drawPanel(bx + 18, by + 10, 76, 36, PALETTE.BLACK, PALETTE.DEEP_BLUE, PALETTE.BLACK);
+          drawPixelText(ctx, '???', bx + 56, by + 21, 2, PALETTE.DEEP_BLUE, 'center');
+          drawPixelText(ctx, L(`LEVEL ${idx + 1} BOSS: ???`, `TASE ${idx + 1} BOSS: ???`), bx + 118, by + 9, 1, PALETTE.SILVER);
+          drawPixelText(ctx, L('UNDISCOVERED APEX PREDATOR', 'AVASTAMATA TIPPKISKJA'), bx + 118, by + 24, 1, PALETTE.DEEP_BLUE);
+          drawPixelText(ctx, L(`REACH THE END OF LEVEL ${idx + 1} TO DISCOVER!`, `JÕUA ${idx + 1}. TASEME LÕPPU, ET AVASTADA!`), bx + 118, by + 39, 1, PALETTE.ICE_BLUE);
+        }
+      });
+    }
+
+    drawPanel(12, 234, 118, 26, PALETTE.BLACK, PALETTE.BLUE, PALETTE.BLACK);
+    drawPixelText(ctx, L('[ESC] BACK', '[ESC] TAGASI'), 71, 244, 1, PALETTE.WHITE, 'center');
+    registerBtn(12, 234, 118, 26, () => { state = 'title'; window.audio.sfxClick(); });
+
+    drawPanel(138, 234, 160, 26, PALETTE.DARK_NAVY, PALETTE.WHITE, PALETTE.BLACK);
+    drawPixelText(ctx, L('< [<] PREV PAGE', '< [<] EELMINE LK'), 218, 244, 1, PALETTE.WHITE, 'center');
+    registerBtn(138, 234, 160, 26, () => { codexPage = (deskPage + deskPages - 1) % deskPages; window.audio.sfxClick(); });
+
+    drawPanel(306, 234, 162, 26, PALETTE.BLUE, PALETTE.WHITE, PALETTE.BLACK);
+    drawPixelText(ctx, L('NEXT PAGE [>] >', 'JÄRGMINE LK [>] >'), 387, 244, 1, PALETTE.WHITE, 'center');
+    registerBtn(306, 234, 162, 26, () => { codexPage = (deskPage + 1) % deskPages; window.audio.sfxClick(); });
+    if (consumeKey('Escape')) { state = 'title'; window.audio.sfxClick(); }
+  }
+
+  // Saavutuste ekraan (12 saavutust pärlipreemiatega!)
+  function updateAndRenderAchievements() {
+    uiButtons = [];
+    ctx.fillStyle = PALETTE.ABYSS;
+    ctx.fillRect(0, 0, VIEW_W, VIEW_H);
+
+    const trophyIcon = getSpriteCanvas('ui_trophy', UI_SPRITES.trophy);
+    const doneCnt = getUnlockedCount(saveData.achievements);
+
+    if (isMobileUI) {
+      const totalPages = Math.ceil(ACHIEVEMENTS.length / 4);
+      achPage = ((achPage % totalPages) + totalPages) % totalPages;
+      drawPanel(6, 5, VIEW_W - 12, 22, PALETTE.BLACK, PALETTE.WHITE, PALETTE.BLUE);
+      drawPixelText(ctx, L(`ACHIEVEMENTS ${doneCnt}/${ACHIEVEMENTS.length} (${achPage + 1}/${totalPages})`, `SAAVUTUSED ${doneCnt}/${ACHIEVEMENTS.length} (${achPage + 1}/${totalPages})`), VIEW_W / 2, 13, 1, PALETTE.SWE_GOLD, 'center');
+
+      const slice = ACHIEVEMENTS.slice(achPage * 4, achPage * 4 + 4);
+      const areaY = 31;
+      const areaH = VIEW_H - 64;
+
+      slice.forEach((ach, localIdx) => {
+        const col = localIdx % 2;
+        const row = Math.floor(localIdx / 2);
+        const bw = Math.floor((VIEW_W - 16) / 2);
+        const bh = Math.floor((areaH - 4) / 2);
+        const bx = 6 + col * (bw + 4);
+        const by = areaY + row * (bh + 4);
+        const done = !!(saveData.achievements && saveData.achievements[ach.id]);
+        const maxC = Math.max(12, Math.floor((bw - 12) / 6));
+
+        drawPanel(bx, by, bw, bh, done ? PALETTE.DARK_NAVY : PALETTE.BLACK, done ? PALETTE.SWE_GOLD : PALETTE.DEEP_BLUE, PALETTE.BLACK);
+        drawPixelText(ctx, achName(ach).slice(0, maxC), bx + 6, by + 6, 1, done ? PALETTE.SWE_GOLD : PALETTE.WHITE);
+        drawPixelText(ctx, achDesc(ach).slice(0, maxC), bx + 6, by + 18, 1, PALETTE.ICE_BLUE);
+        drawPixelText(ctx, done ? L('DONE!', 'TEHTUD!') : L(`+${ach.pearls} PEARLS`, `+${ach.pearls} PÄRLIT`), bx + 6, by + bh - 13, 1, done ? PALETTE.MOSS_GREEN : PALETTE.SILVER);
+      });
+
+      const botY = VIEW_H - 29;
+      const halfW = Math.floor((VIEW_W - 16) / 2);
+      drawPanel(6, botY, halfW, 24, PALETTE.BLACK, PALETTE.BLUE, PALETTE.BLACK);
+      drawPixelText(ctx, L('BACK', 'TAGASI'), 6 + halfW / 2, botY + 9, 1, PALETTE.WHITE, 'center');
+      registerBtn(6, botY, halfW, 24, () => { state = 'title'; window.audio.sfxClick(); });
+
+      drawPanel(10 + halfW, botY, VIEW_W - 16 - halfW, 24, PALETTE.BLUE, PALETTE.WHITE, PALETTE.BLACK);
+      drawPixelText(ctx, L('NEXT PAGE >', 'JÄRGMINE LK >'), 10 + halfW + (VIEW_W - 16 - halfW) / 2, botY + 9, 1, PALETTE.WHITE, 'center');
+      registerBtn(10 + halfW, botY, VIEW_W - 16 - halfW, 24, () => { achPage = (achPage + 1) % totalPages; window.audio.sfxClick(); });
+      return;
+    }
+
+    // Desktop Achievements (2 pages x 6 achievements)
+    const totalPages = Math.ceil(ACHIEVEMENTS.length / 6);
+    achPage = ((achPage % totalPages) + totalPages) % totalPages;
+    if (consumeKey('ArrowLeft', 'KeyA')) { achPage = (achPage + totalPages - 1) % totalPages; window.audio.sfxClick(); }
+    if (consumeKey('ArrowRight', 'KeyD')) { achPage = (achPage + 1) % totalPages; window.audio.sfxClick(); }
+    if (consumeKey('Escape')) { state = 'title'; window.audio.sfxClick(); return; }
+
+    drawPanel(12, 8, 456, 26, PALETTE.BLACK, PALETTE.WHITE, PALETTE.BLUE);
+    ctx.drawImage(trophyIcon, 22, 17);
+    drawPixelText(ctx, L(`ACHIEVEMENTS - ${doneCnt}/${ACHIEVEMENTS.length} DONE (PG ${achPage + 1}/${totalPages})`, `SAAVUTUSED - ${doneCnt}/${ACHIEVEMENTS.length} TEHTUD (LK ${achPage + 1}/${totalPages})`), VIEW_W / 2, 17, 1, PALETTE.SWE_GOLD, 'center');
+
+    const slice = ACHIEVEMENTS.slice(achPage * 6, achPage * 6 + 6);
+    slice.forEach((ach, idx) => {
+      const col = idx % 2;
+      const row = Math.floor(idx / 2);
+      const bx = 12 + col * 230;
+      const by = 42 + row * 61;
+      const bw = 226;
+      const bh = 55;
+      const done = !!(saveData.achievements && saveData.achievements[ach.id]);
+
+      drawPanel(bx, by, bw, bh, done ? PALETTE.DARK_NAVY : PALETTE.BLACK, done ? PALETTE.SWE_GOLD : PALETTE.DEEP_BLUE, done ? PALETTE.BLUE : PALETTE.BLACK);
+      if (done) ctx.drawImage(trophyIcon, bx + 8, by + 10);
+      drawPixelText(ctx, achName(ach), bx + (done ? 22 : 8), by + 10, 1, done ? PALETTE.SWE_GOLD : PALETTE.WHITE);
+      drawPixelText(ctx, achDesc(ach), bx + 8, by + 25, 1, PALETTE.ICE_BLUE);
+      drawPixelText(ctx, done ? L('DONE!', 'TEHTUD!') : L(`REWARD: +${ach.pearls} PEARLS`, `PREEMIA: +${ach.pearls} PÄRLIT`), bx + 8, by + 40, 1, done ? PALETTE.MOSS_GREEN : PALETTE.SILVER);
+      if (done) {
+        drawPixelText(ctx, `+${ach.pearls} P`, bx + bw - 8, by + 40, 1, PALETTE.SWE_GOLD, 'right');
+      }
     });
 
-    drawPanel(160, 234, 160, 26, PALETTE.BLUE, PALETTE.WHITE, PALETTE.BLACK);
-    drawPixelText(ctx, '[ESC / KLÕPS] TAGASI', VIEW_W / 2, 244, 1, PALETTE.WHITE, 'center');
-    registerBtn(160, 234, 160, 26, () => { state = 'title'; window.audio.sfxClick(); });
-    if (consumeKey('Escape', 'Enter', 'Space')) { state = 'title'; window.audio.sfxClick(); }
+    drawPanel(12, 232, 130, 28, PALETTE.BLACK, PALETTE.BLUE, PALETTE.BLACK);
+    drawPixelText(ctx, L('[ESC] BACK', '[ESC] TAGASI'), 77, 242, 1, PALETTE.WHITE, 'center');
+    registerBtn(12, 232, 130, 28, () => { state = 'title'; window.audio.sfxClick(); });
+
+    drawPanel(150, 232, 318, 28, PALETTE.BLUE, PALETTE.WHITE, PALETTE.BLACK);
+    drawPixelText(ctx, L(`[</>] PAGE ${achPage + 1}/${totalPages} - SWITCH PAGE >`, `[</>] LEHT ${achPage + 1}/${totalPages} - VAHETA LEHTE >`), 309, 242, 1, PALETTE.WHITE, 'center');
+    registerBtn(150, 232, 318, 28, () => { achPage = (achPage + 1) % totalPages; window.audio.sfxClick(); });
+  }
+
+  // Reaalajas hüpikteade uue kala, värvipaleti või saavutuse avamisel!
+  function renderToast() {
+    if (!activeToast) return;
+    const t = activeToast;
+    const tw = isMobileUI ? Math.min(230, VIEW_W - 16) : 254;
+    const th = 30;
+    const tx = Math.round((VIEW_W - tw) / 2);
+    const ty = isMobileUI
+      ? (state === 'playing' && run.bannerTimer > 0 ? 72 : 28)
+      : (state === 'playing' ? (VIEW_H - th - 10) : 6);
+
+    drawPanel(tx, ty, tw, th, PALETTE.BLACK, t.color || PALETTE.SWE_GOLD, PALETTE.BLUE);
+    if (t.kind === 'fish' && t.sprite) {
+      drawFishEntity(t.sprite, tx + 22, ty + 15, 24, 1, Math.floor(animClock * 6) % 2);
+    } else if (t.kind === 'palette' && t.swatches) {
+      drawPaletteSwatch(ctx, t.swatches, tx + 10, ty + 9, 22, 12);
+    } else {
+      const trophyIcon = getSpriteCanvas('ui_trophy', UI_SPRITES.trophy);
+      ctx.drawImage(trophyIcon, tx + 14, ty + 11);
+    }
+    const textCX = tx + Math.round((tw + 32) / 2);
+    drawPixelText(ctx, t.title, textCX, ty + 6, 1, t.color || PALETTE.SWE_GOLD, 'center');
+    drawPixelText(ctx, t.sub, textCX, ty + 18, 1, PALETTE.WHITE, 'center');
   }
 
   // Etappidevaheline mutatsiooni valik (100% eesti keeles)
@@ -3325,6 +5285,10 @@
     uiButtons = [];
     ctx.fillStyle = PALETTE.ABYSS;
     ctx.fillRect(0, 0, VIEW_W, VIEW_H);
+
+    const level = getCurrentLevel();
+    const stages = level.stages;
+    const isNextLevel = (run.stageIndex || 0) + 1 >= stages.length;
 
     const pickMutation = (idx) => {
       const mut = draftChoices[idx];
@@ -3336,7 +5300,17 @@
 
     if (isMobileUI) {
       drawPanel(6, 5, VIEW_W - 12, 22, PALETTE.BLACK, PALETTE.WHITE, PALETTE.BLUE);
-      drawPixelText(ctx, `ETAPP ${(run.stageIndex || 0) + 1}/5 LÄBITUD! VALI MUTATSIOON`, VIEW_W / 2, 13, 1, PALETTE.WHITE, 'center');
+      drawPixelText(
+        ctx,
+        isNextLevel
+          ? L(`LVL ${level.index + 1} CLEAR! PICK MUTATION`, `TASE ${level.index + 1} LÄBITUD! VALI MUTATSIOON`)
+          : L(`L${level.index + 1} STAGE ${(run.stageIndex || 0) + 1}/${stages.length} CLEAR!`, `T${level.index + 1} ETAPP ${(run.stageIndex || 0) + 1}/${stages.length} LÄBITUD!`),
+        VIEW_W / 2,
+        13,
+        1,
+        PALETTE.WHITE,
+        'center'
+      );
 
       const areaY = 32;
       const areaH = VIEW_H - 38;
@@ -3346,19 +5320,40 @@
         const cx = 6 + idx * (cw + 4);
         const cy = areaY;
         drawPanel(cx, cy, cw, areaH, PALETTE.DARK_NAVY, PALETTE.SWE_GOLD, PALETTE.BLUE);
-        drawPixelText(ctx, mut.est, cx + cw / 2, cy + 12, 1, PALETTE.SWE_GOLD, 'center');
-        drawWrappedText(mut.desc, cx + cw / 2, cy + 34, Math.max(14, Math.floor((cw - 10) / 6)), 12, PALETTE.WHITE);
-        drawPixelText(ctx, 'PUUDUTA', cx + cw / 2, cy + areaH - 16, 1, PALETTE.ICE_BLUE, 'center');
+        const maxTitleC = Math.max(10, Math.floor((cw - 8) / 6));
+        drawPixelText(ctx, mutName(mut).slice(0, maxTitleC), cx + cw / 2, cy + 12, 1, PALETTE.SWE_GOLD, 'center');
+        drawWrappedText(mutDesc(mut), cx + cw / 2, cy + 34, Math.max(10, Math.floor((cw - 10) / 6)), 12, PALETTE.WHITE);
+        drawPixelText(ctx, L('TAP', 'PUUDUTA'), cx + cw / 2, cy + areaH - 16, 1, PALETTE.ICE_BLUE, 'center');
         registerBtn(cx, cy, cw, areaH, () => { pickMutation(idx); });
       });
       return;
     }
 
-    // Arvuti mutatsioonivalik
+    // Desktop Mutation Draft
     drawPanel(30, 14, 420, 34, PALETTE.BLACK, PALETTE.WHITE, PALETTE.BLUE);
-    drawEstonianFlag(ctx, 40, 22, 22, 5);
-    drawPixelText(ctx, `ETAPP ${(run.stageIndex || 0) + 1}/5 LÄBITUD! VALI MUTATSIOON`, VIEW_W / 2, 22, 1, PALETTE.WHITE, 'center');
-    drawPixelText(ctx, 'JÄRGMISEKS: VALI TEEKOND LÄÄNEMERE KAARDIL', VIEW_W / 2, 35, 1, PALETTE.ICE_BLUE, 'center');
+    drawPixelText(
+      ctx,
+      isNextLevel
+        ? L(`LEVEL ${level.index + 1} CLEAR! PICK A MUTATION`, `TASE ${level.index + 1} LÄBITUD! VALI MUTATSIOON`)
+        : L(`LEVEL ${level.index + 1} - STAGE ${(run.stageIndex || 0) + 1}/${stages.length} CLEAR!`, `TASE ${level.index + 1} - ETAPP ${(run.stageIndex || 0) + 1}/${stages.length} LÄBITUD!`),
+      VIEW_W / 2,
+      22,
+      1,
+      PALETTE.WHITE,
+      'center'
+    );
+    const nextLvlObj = LEVELS[(level.index + 1) % LEVELS.length];
+    drawPixelText(
+      ctx,
+      isNextLevel
+        ? L(`NEXT UP: LEVEL ${nextLvlObj.index + 1} - ${lvlName(nextLvlObj)}!`, `JÄRGMISEKS: TASE ${nextLvlObj.index + 1} - ${lvlName(nextLvlObj)}!`)
+        : L('NEXT UP: CHOOSE YOUR ROUTE ON THE MAP', 'JÄRGMISEKS: VALI TEEKOND KAARDIL'),
+      VIEW_W / 2,
+      35,
+      1,
+      PALETTE.ICE_BLUE,
+      'center'
+    );
 
     if (consumeKey('ArrowLeft', 'KeyA')) { draftCursor = (draftCursor + 2) % 3; window.audio.sfxClick(); }
     if (consumeKey('ArrowRight', 'KeyD')) { draftCursor = (draftCursor + 1) % 3; window.audio.sfxClick(); }
@@ -3372,11 +5367,11 @@
       const sel = idx === draftCursor;
 
       drawPanel(cx, cy, cw, ch, sel ? PALETTE.BLUE : PALETTE.BLACK, sel ? PALETTE.WHITE : PALETTE.BLUE, PALETTE.DARK_NAVY);
-      drawPixelText(ctx, `[VALIK ${idx + 1}]`, cx + cw / 2, cy + 14, 1, PALETTE.ICE_BLUE, 'center');
-      drawPixelText(ctx, mut.est, cx + cw / 2, cy + 40, 1, PALETTE.SWE_GOLD, 'center');
-      drawWrappedText(mut.desc, cx + cw / 2, cy + 72, 18, 12, PALETTE.OFF_WHITE);
+      drawPixelText(ctx, L(`[CHOICE ${idx + 1}]`, `[VALIK ${idx + 1}]`), cx + cw / 2, cy + 14, 1, PALETTE.ICE_BLUE, 'center');
+      drawPixelText(ctx, mutName(mut), cx + cw / 2, cy + 40, 1, PALETTE.SWE_GOLD, 'center');
+      drawWrappedText(mutDesc(mut), cx + cw / 2, cy + 72, 18, 12, PALETTE.OFF_WHITE);
 
-      drawPixelText(ctx, sel ? '> VALI <' : 'KLÕPSA', cx + cw / 2, cy + 138, 1, PALETTE.WHITE, 'center');
+      drawPixelText(ctx, sel ? L('> PICK <', '> VALI <') : L('CLICK', 'KLÕPSA'), cx + cw / 2, cy + 138, 1, PALETTE.WHITE, 'center');
       registerBtn(cx, cy, cw, ch, () => {
         draftCursor = idx;
         pickMutation(idx);
@@ -3388,6 +5383,62 @@
     if (consumeKey('Digit3')) pickMutation(2);
   }
 
+  // Taseme läbimise ekraan (Tase 1 -> Tase 2 Jäämeri -> Tase 3 Avamere Süvik)
+  function updateAndRenderLevelClear() {
+    uiButtons = [];
+    ctx.fillStyle = PALETTE.BLACK;
+    ctx.fillRect(0, 0, VIEW_W, VIEW_H);
+
+    const curLvl = getCurrentLevel();
+    const nextLvl = LEVELS[Math.min(LEVELS.length - 1, curLvl.index + 1)];
+    const nextBossSpec = WILD_SPECIES.find(s => s.id === nextLvl.bossId);
+    const nextBossKnown = isBossSeen(nextLvl.bossId);
+
+    if (isMobileUI) {
+      drawPanel(8, 6, VIEW_W - 16, VIEW_H - 12, PALETTE.ABYSS, PALETTE.SWE_GOLD, PALETTE.BLUE);
+      drawPixelText(ctx, L(`LEVEL ${curLvl.index + 1} CLEAR!`, `TASE ${curLvl.index + 1} LÄBITUD!`), VIEW_W / 2, 13, 2, PALETTE.SWE_GOLD, 'center', PALETTE.BLUE);
+      drawPixelText(ctx, L(`${lvlBoss(curLvl)} DEFEATED! (+${curLvl.bossClearPearls} PEARLS)`, `${lvlBoss(curLvl)} ALISTATUD! (+${curLvl.bossClearPearls} PÄRLIT)`), VIEW_W / 2, 34, 1, PALETTE.WHITE, 'center');
+
+      if (nextBossKnown && nextBossSpec) {
+        drawFishEntity(nextBossSpec.sprite, VIEW_W / 2, 74, 58, 1, Math.floor(animClock * 6) % 2);
+      } else {
+        drawPixelText(ctx, '???', VIEW_W / 2, 66, 2, PALETTE.BLUE, 'center');
+      }
+      drawPixelText(ctx, L(`NEXT: LEVEL ${nextLvl.index + 1} - ${lvlName(nextLvl)}`, `JÄRGMINE: TASE ${nextLvl.index + 1} - ${lvlName(nextLvl)}`), VIEW_W / 2, 104, 1, PALETTE.ICE_BLUE, 'center');
+      drawPixelText(ctx, nextBossKnown ? L(`NEW BOSS: ${lvlBoss(nextLvl)}`, `UUS BOSS: ${lvlBoss(nextLvl)}`) : L('UNKNOWN BOSS AWAITS: ???', 'OOTAB TUNDMATU BOSS: ???'), VIEW_W / 2, 118, 1, PALETTE.CORAL, 'center');
+
+      const bw = Math.min(250, VIEW_W - 32);
+      const bx = Math.round((VIEW_W - bw) / 2);
+      drawPanel(bx, VIEW_H - 38, bw, 26, PALETTE.BLUE, PALETTE.WHITE, PALETTE.BLACK);
+      drawPixelText(ctx, L(`ON TO LEVEL ${nextLvl.index + 1} >`, `EDASI ${nextLvl.index + 1}. TASEMELE >`), VIEW_W / 2, VIEW_H - 29, 1, PALETTE.WHITE, 'center');
+      registerBtn(bx, VIEW_H - 38, bw, 26, () => { openDraftScreen(); });
+      return;
+    }
+
+    // Desktop Level Clear
+    drawPanel(46, 18, 388, 234, PALETTE.ABYSS, PALETTE.SWE_GOLD, PALETTE.BLUE);
+
+    drawPixelText(ctx, L(`LEVEL ${curLvl.index + 1}/3 CLEAR!`, `TASE ${curLvl.index + 1}/3 LÄBITUD!`), VIEW_W / 2, 30, 2, PALETTE.SWE_GOLD, 'center', PALETTE.BLUE);
+    drawPixelText(ctx, L(`DEFEATED BOSS: ${lvlBoss(curLvl)} (+${curLvl.bossClearPearls} PEARLS)`, `ALISTASID BOSSI: ${lvlBoss(curLvl)} (+${curLvl.bossClearPearls} PÄRLIT)`), VIEW_W / 2, 54, 1, PALETTE.WHITE, 'center');
+
+    drawPanel(74, 72, 332, 118, '#071321', PALETTE.ICE_BLUE, PALETTE.DARK_NAVY);
+    drawPixelText(ctx, L(`NEXT LEVEL ${nextLvl.index + 1}/3: ${lvlName(nextLvl)}`, `JÄRGMINE TASE ${nextLvl.index + 1}/3: ${lvlName(nextLvl)}`), VIEW_W / 2, 82, 1, PALETTE.SWE_GOLD, 'center');
+    drawPixelText(ctx, lvlSub(nextLvl), VIEW_W / 2, 96, 1, PALETTE.ICE_BLUE, 'center');
+
+    if (nextBossKnown && nextBossSpec) {
+      drawFishEntity(nextBossSpec.sprite, VIEW_W / 2, 134, 74, 1, Math.floor(animClock * 6) % 2);
+    } else {
+      drawPanel(VIEW_W / 2 - 48, 114, 96, 40, PALETTE.BLACK, PALETTE.BLUE, PALETTE.DARK_NAVY);
+      drawPixelText(ctx, '???', VIEW_W / 2, 127, 2, PALETTE.ICE_BLUE, 'center');
+    }
+    drawPixelText(ctx, nextBossKnown ? L(`NEW BOSS AWAITS: ${lvlBoss(nextLvl)}`, `OOTAB UUS BOSS: ${lvlBoss(nextLvl)}`) : L('UNKNOWN APEX AWAITS: ???', 'OOTAB TUNDMATU TIPPKISKJA: ???'), VIEW_W / 2, 168, 1, PALETTE.CORAL, 'center');
+
+    drawPanel(74, 202, 332, 32, PALETTE.BLUE, PALETTE.WHITE, PALETTE.BLACK);
+    drawPixelText(ctx, L(`[SPACE / ENTER] PICK MUTATION & LEVEL ${nextLvl.index + 1}!`, `[TÜHIK / ENTER] VALI MUTATSIOON & EDASI ${nextLvl.index + 1}. TASEMELE!`), VIEW_W / 2, 214, 1, PALETTE.WHITE, 'center');
+    registerBtn(74, 202, 332, 32, () => { openDraftScreen(); });
+    if (consumeKey('Space', 'Enter')) { openDraftScreen(); }
+  }
+
   // Mängu lõpu ja võidu ekraan (100% eesti keeles)
   function updateAndRenderEndScreen(isVictory) {
     uiButtons = [];
@@ -3395,20 +5446,19 @@
     ctx.fillRect(0, 0, VIEW_W, VIEW_H);
 
     const maxPlayerSize = Math.round(Math.max(...players.map(p => p.size)));
+    const level = getCurrentLevel();
 
     if (isMobileUI) {
       drawPanel(8, 6, VIEW_W - 16, VIEW_H - 12, PALETTE.ABYSS, PALETTE.WHITE, PALETTE.BLUE);
-      drawEstonianFlag(ctx, 18, 14, 22, 4);
-      drawEstonianFlag(ctx, VIEW_W - 40, 14, 22, 4);
-      drawPixelText(ctx, isVictory ? 'VÕIT! LÄÄNEMERE VALITSEJA!' : 'MÄNG LÄBI!', VIEW_W / 2, 14, 2, isVictory ? PALETTE.SWE_GOLD : PALETTE.WHITE, 'center', PALETTE.BLUE);
+      drawPixelText(ctx, isVictory ? L('VICTORY! SEA RULER!', 'VÕIT! MERE VALITSEJA!') : L('GAME OVER!', 'MÄNG LÄBI!'), VIEW_W / 2, 14, 2, isVictory ? PALETTE.SWE_GOLD : PALETTE.WHITE, 'center', PALETTE.BLUE);
 
-      drawPixelText(ctx, `ETAPP: ${(run.stageIndex || 0) + 1}/5   KALU SÖÖDUD: ${run.fishEaten}`, VIEW_W / 2, 46, 1, PALETTE.WHITE, 'center');
-      drawPixelText(ctx, `SUURUS: ${maxPlayerSize} SM   PÄRLID: +${run.pearlsEarned} (PANK: ${saveData.pearls})`, VIEW_W / 2, 62, 1, PALETTE.SWE_GOLD, 'center');
+      drawPixelText(ctx, L(`LVL: ${level.index + 1}/3  STG: ${(run.stageIndex || 0) + 1}/5  FISH: ${run.fishEaten}`, `TASE: ${level.index + 1}/3  ETAPP: ${(run.stageIndex || 0) + 1}/5  KALU: ${run.fishEaten}`), VIEW_W / 2, 46, 1, PALETTE.WHITE, 'center');
+      drawPixelText(ctx, L(`SIZE: ${maxPlayerSize} CM   PEARLS: +${run.pearlsEarned} (BANK: ${saveData.pearls})`, `SUURUS: ${maxPlayerSize} CM   PÄRLID: +${run.pearlsEarned} (PANK: ${saveData.pearls})`), VIEW_W / 2, 62, 1, PALETTE.SWE_GOLD, 'center');
 
       const bw = Math.min(260, VIEW_W - 32);
       const bx = Math.round((VIEW_W - bw) / 2);
       drawPanel(bx, 86, bw, 28, PALETTE.BLUE, PALETTE.WHITE, PALETTE.BLACK);
-      drawPixelText(ctx, isVictory ? 'JÄTKA LÕPMATUSSE+' : 'AVA PÜHAMU', VIEW_W / 2, 96, 1, PALETTE.WHITE, 'center');
+      drawPixelText(ctx, isVictory ? L('CONTINUE ENDLESS+', 'JÄTKA LÕPMATUSSE+') : L('OPEN SHRINE', 'AVA PÜHAMU'), VIEW_W / 2, 96, 1, PALETTE.WHITE, 'center');
       registerBtn(bx, 86, bw, 28, () => {
         if (isVictory) openDraftScreen();
         else { shrinePage = 0; state = 'shrine'; window.audio.sfxSelect(); }
@@ -3416,46 +5466,44 @@
 
       const half = Math.floor((bw - 8) / 2);
       drawPanel(bx, 122, half, 26, PALETTE.DARK_NAVY, PALETTE.WHITE, PALETTE.BLACK);
-      drawPixelText(ctx, 'UUESTI', bx + half / 2, 131, 1, PALETTE.WHITE, 'center');
+      drawPixelText(ctx, L('RETRY', 'UUESTI'), bx + half / 2, 131, 1, PALETTE.WHITE, 'center');
       registerBtn(bx, 122, half, 26, () => { window.audio.sfxSelect(); startNewRun(); });
 
       drawPanel(bx + half + 8, 122, bw - half - 8, 26, PALETTE.BLACK, PALETTE.BLUE, PALETTE.BLACK);
-      drawPixelText(ctx, 'PEAMENÜÜ', bx + half + 8 + (bw - half - 8) / 2, 131, 1, PALETTE.WHITE, 'center');
+      drawPixelText(ctx, L('MAIN MENU', 'PEAMENÜÜ'), bx + half + 8 + (bw - half - 8) / 2, 131, 1, PALETTE.WHITE, 'center');
       registerBtn(bx + half + 8, 122, bw - half - 8, 26, () => { state = 'title'; window.audio.sfxClick(); });
       return;
     }
 
-    // Arvuti lõpuekraan
+    // Desktop End Screen
     drawPanel(56, 22, 368, 226, PALETTE.ABYSS, PALETTE.WHITE, PALETTE.BLUE);
-    drawEstonianFlag(ctx, 72, 34, 30, 6);
-    drawEstonianFlag(ctx, 378, 34, 30, 6);
 
-    drawPixelText(ctx, isVictory ? 'VÕIT! MERE VALITSEJA!' : 'LANGESID SÜGAVIKUS', VIEW_W / 2, 36, 2, isVictory ? PALETTE.SWE_GOLD : PALETTE.WHITE, 'center', PALETTE.BLUE);
-    drawPixelText(ctx, isVictory ? 'ALISTASID LÄÄNEMERE HIIDTUURA!' : 'SINU PÄRLID ON PÜHAMUS ALLES!', VIEW_W / 2, 62, 1, PALETTE.ICE_BLUE, 'center');
+    drawPixelText(ctx, isVictory ? L('VICTORY! RULER OF 3 SEAS!', 'VÕIT! 3 MERE VALITSEJA!') : L('FALLEN IN THE DEEP', 'LANGESID SÜGAVIKUS'), VIEW_W / 2, 36, 2, isVictory ? PALETTE.SWE_GOLD : PALETTE.WHITE, 'center', PALETTE.BLUE);
+    drawPixelText(ctx, isVictory ? L('YOU DEFEATED STURGEON, GREY SEAL & SWORDFISH!', 'ALISTASID HIIDTUURA, HALLHÜLGE JA MÕÕKKALA!') : L('YOUR PEARLS ARE SAFE IN THE SHRINE!', 'SINU PÄRLID ON PÜHAMUS ALLES!'), VIEW_W / 2, 62, 1, PALETTE.ICE_BLUE, 'center');
 
-    drawPixelText(ctx, `JÕUDSID ETAPINI: ${run.waveIndex + 1}`, VIEW_W / 2, 88, 1, PALETTE.WHITE, 'center');
-    drawPixelText(ctx, `SÖÖDUD KALU: ${run.fishEaten}`, VIEW_W / 2, 104, 1, PALETTE.WHITE, 'center');
-    drawPixelText(ctx, `SUURIM PIKKUS: ${maxPlayerSize} SM`, VIEW_W / 2, 120, 1, PALETTE.WHITE, 'center');
-    drawPixelText(ctx, `TEENITUD PÄRLID: +${run.pearlsEarned} (PANK: ${saveData.pearls})`, VIEW_W / 2, 136, 1, PALETTE.SWE_GOLD, 'center');
+    drawPixelText(ctx, L(`LEVEL ${level.index + 1}/3 (${lvlName(level)}) - STAGE ${(run.stageIndex || 0) + 1}/5`, `TASE ${level.index + 1}/3 (${lvlName(level)}) - ETAPP ${(run.stageIndex || 0) + 1}/5`), VIEW_W / 2, 88, 1, PALETTE.WHITE, 'center');
+    drawPixelText(ctx, L(`FISH EATEN: ${run.fishEaten}`, `SÖÖDUD KALU: ${run.fishEaten}`), VIEW_W / 2, 104, 1, PALETTE.WHITE, 'center');
+    drawPixelText(ctx, L(`MAX LENGTH: ${maxPlayerSize} CM`, `SUURIM PIKKUS: ${maxPlayerSize} CM`), VIEW_W / 2, 120, 1, PALETTE.WHITE, 'center');
+    drawPixelText(ctx, L(`PEARLS EARNED: +${run.pearlsEarned} (BANK: ${saveData.pearls})`, `TEENITUD PÄRLID: +${run.pearlsEarned} (PANK: ${saveData.pearls})`), VIEW_W / 2, 136, 1, PALETTE.SWE_GOLD, 'center');
 
     if (isVictory) {
       drawPanel(82, 162, 316, 24, PALETTE.BLUE, PALETTE.WHITE, PALETTE.BLACK);
-      drawPixelText(ctx, '[TÜHIK] JÄTKA LÕPUTUSSE SÜGAVIKKU+', VIEW_W / 2, 171, 1, PALETTE.WHITE, 'center');
+      drawPixelText(ctx, L('[SPACE] CONTINUE TO ENDLESS DEEP+', '[TÜHIK] JÄTKA LÕPUTUSSE SÜGAVIKKU+'), VIEW_W / 2, 171, 1, PALETTE.WHITE, 'center');
       registerBtn(82, 162, 316, 24, () => { openDraftScreen(); });
       if (consumeKey('Space', 'Enter')) { openDraftScreen(); return; }
     } else {
       drawPanel(82, 162, 316, 24, PALETTE.BLUE, PALETTE.WHITE, PALETTE.BLACK);
-      drawPixelText(ctx, '[TÜHIK] KÜLASTA HÕBEVALGET PÜHAMUT', VIEW_W / 2, 171, 1, PALETTE.WHITE, 'center');
+      drawPixelText(ctx, L('[SPACE] VISIT THE PEARL SHRINE', '[TÜHIK] KÜLASTA HÕBEVALGET PÜHAMUT'), VIEW_W / 2, 171, 1, PALETTE.WHITE, 'center');
       registerBtn(82, 162, 316, 24, () => { state = 'shrine'; window.audio.sfxSelect(); });
       if (consumeKey('Space', 'Enter')) { state = 'shrine'; window.audio.sfxSelect(); return; }
     }
 
     drawPanel(82, 194, 152, 24, PALETTE.BLACK, PALETTE.BLUE, PALETTE.BLACK);
-    drawPixelText(ctx, '[R] UUS KATSE', 158, 203, 1, PALETTE.WHITE, 'center');
+    drawPixelText(ctx, L('[R] TRY AGAIN', '[R] UUS KATSE'), 158, 203, 1, PALETTE.WHITE, 'center');
     registerBtn(82, 194, 152, 24, () => { window.audio.sfxSelect(); startNewRun(); });
 
     drawPanel(246, 194, 152, 24, PALETTE.BLACK, PALETTE.BLUE, PALETTE.BLACK);
-    drawPixelText(ctx, '[ESC] PEAMENÜÜ', 322, 203, 1, PALETTE.WHITE, 'center');
+    drawPixelText(ctx, L('[ESC] MAIN MENU', '[ESC] PEAMENÜÜ'), 322, 203, 1, PALETTE.WHITE, 'center');
     registerBtn(246, 194, 152, 24, () => { state = 'title'; window.audio.sfxClick(); });
 
     if (consumeKey('KeyR')) { window.audio.sfxSelect(); startNewRun(); }
@@ -3470,6 +5518,7 @@
     const dt = Math.min(0.05, (now - lastTime) / 1000);
     lastTime = now;
     animClock += dt;
+    updateToasts(dt);
 
     if (state === 'playing') {
       updatePlaying(dt);
@@ -3482,15 +5531,21 @@
       updateAndRenderShrine();
     } else if (state === 'codex') {
       updateAndRenderCodex();
+    } else if (state === 'achievements') {
+      updateAndRenderAchievements();
     } else if (state === 'map') {
       updateAndRenderMap();
     } else if (state === 'draft') {
       updateAndRenderDraft();
+    } else if (state === 'levelclear') {
+      updateAndRenderLevelClear();
     } else if (state === 'gameover') {
       updateAndRenderEndScreen(false);
     } else if (state === 'victory') {
       updateAndRenderEndScreen(true);
     }
+
+    renderToast();
 
     if (mouse.clicked && state !== 'playing') {
       for (const btn of uiButtons) {

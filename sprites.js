@@ -1,8 +1,7 @@
-// LÄÄNEMERI — Detailed Pixel Art, Baltic Nations Palettes & 5x7 Pixel Font
+// KALAMÄNG — Detailed Pixel Art, Ocean Palettes, Unlockable Fish & 5x7 Pixel Font
 
-// Core Estonian UI Palette (Sinimustvalge) + Surrounding Baltic Nations Accents
+// Ocean Pixel Palette
 const PALETTE = {
-  // Estonia (Eesti — Sinimustvalge)
   BLACK:       '#000000',
   ABYSS:       '#050B14',
   DARK_NAVY:   '#001D38',
@@ -14,122 +13,169 @@ const PALETTE = {
   OFF_WHITE:   '#E6F2FF',
   WHITE:       '#FFFFFF',
 
-  // Surrounding Baltic Sea Nations Colors (Finland, Sweden, Latvia, Lithuania, Poland, Denmark, Germany)
-  FIN_BLUE:    '#003580', // Finland sea-cross navy
-  SWE_TEAL:    '#006AA7', // Sweden Baltic teal-blue
-  SWE_GOLD:    '#FECC02', // Sweden / Germany / Lithuania bright gold
-  AMBER:       '#D98200', // Baltic amber deep gold
-  LTU_GREEN:   '#006A44', // Lithuania forest / kelp green
-  MOSS_GREEN:  '#3B945E', // Sunlit Baltic reed/perch green
-  LAT_CARMINE: '#9E3039', // Latvia deep carmine maroon
-  CRIMSON:     '#DC143C', // Denmark / Poland / Germany vivid red
-  CORAL:       '#FF6B6B', // Salmon / fin highlight
-  UMBER:       '#4A3222', // Flounder / seafloor dark brown
-  SAND:        '#C8A165'  // Coastal sand / mottling
+  FIN_BLUE:    '#003580',
+  SWE_TEAL:    '#006AA7',
+  SWE_GOLD:    '#FECC02',
+  AMBER:       '#D98200',
+  LTU_GREEN:   '#006A44',
+  MOSS_GREEN:  '#3B945E',
+  LAT_CARMINE: '#9E3039',
+  CRIMSON:     '#DC143C',
+  CORAL:       '#FF6B6B',
+  UMBER:       '#4A3222',
+  SAND:        '#C8A165',
+  SEAL_GREY:   '#78899B',
+  SEAL_DARK:   '#3D4B5A',
+  MAGMA:       '#FF7A1A'
 };
 
 // Expanded Pixel Sprite Color Key Map
 const SPRITE_COLORS = {
   '.': null,
-  'K': PALETTE.BLACK,       // Outline / pupil / deep shadow
-  'N': PALETTE.DARK_NAVY,   // Deep navy shading
-  'D': PALETTE.DEEP_BLUE,   // Estonian dark blue / gill shadow
-  'B': PALETTE.BLUE,        // Estonian royal blue
-  'L': PALETTE.BRIGHT_BLUE, // Bright water blue highlight
-  'I': PALETTE.ICE_BLUE,    // Nordic ice blue
-  'S': PALETTE.SILVER,      // Fish scale silver
-  'W': PALETTE.WHITE,       // Crisp white belly / teeth / specular
-  'F': PALETTE.FIN_BLUE,    // Finnish deep blue
-  'C': PALETTE.SWE_TEAL,    // Swedish pelagic teal
-  'Y': PALETTE.SWE_GOLD,    // Swedish / Lithuanian / German gold
-  'A': PALETTE.AMBER,       // Baltic amber
-  'G': PALETTE.LTU_GREEN,   // Lithuanian dark green
-  'E': PALETTE.MOSS_GREEN,  // Bright perch/pike green
-  'M': PALETTE.LAT_CARMINE, // Latvian carmine maroon
-  'R': PALETTE.CRIMSON,     // Danish / Polish crimson red
-  'P': PALETTE.CORAL,       // Coral pink-red highlight
-  'U': PALETTE.UMBER,       // Dark brown-umber
-  'T': PALETTE.SAND         // Warm Baltic sand
+  'K': PALETTE.BLACK,
+  'N': PALETTE.DARK_NAVY,
+  'D': PALETTE.DEEP_BLUE,
+  'B': PALETTE.BLUE,
+  'L': PALETTE.BRIGHT_BLUE,
+  'I': PALETTE.ICE_BLUE,
+  'S': PALETTE.SILVER,
+  'W': PALETTE.WHITE,
+  'F': PALETTE.FIN_BLUE,
+  'C': PALETTE.SWE_TEAL,
+  'Y': PALETTE.SWE_GOLD,
+  'A': PALETTE.AMBER,
+  'G': PALETTE.LTU_GREEN,
+  'E': PALETTE.MOSS_GREEN,
+  'M': PALETTE.LAT_CARMINE,
+  'R': PALETTE.CRIMSON,
+  'P': PALETTE.CORAL,
+  'U': PALETTE.UMBER,
+  'T': PALETTE.SAND,
+  'H': PALETTE.SEAL_GREY,
+  'Z': PALETTE.SEAL_DARK,
+  'O': PALETTE.MAGMA
 };
 
-// Selectable Baltic Nation Heraldic Skins for Players (P1 defaults to Estonia!)
-const BALTIC_SKINS = [
-  {
-    id: 'estonia',
-    name: 'EESTI',
-    badge: '#2A9DF4',
-    map: {
-      'G': '#003B73', 'E': '#0072CE', 'U': '#001D38', 'T': '#8AC8FF',
-      'M': '#003B73', 'R': '#0072CE', 'P': '#8AC8FF', 'Y': '#FFFFFF', 'A': '#BACCE0'
-    }
-  },
+// Rarity tiers for unlockable playable fish & ocean color palettes
+const RARITY_INFO = {
+  starter:  { label: 'STARTER',  etLabel: 'ALGKALA',    color: '#BACCE0' },
+  default:  { label: 'DEFAULT',  etLabel: 'VAIKIMISI',  color: '#BACCE0' },
+  common:   { label: 'COMMON',   etLabel: 'HARILIK',    color: '#8AC8FF' },
+  uncommon: { label: 'UNCOMMON', etLabel: 'EBAHARILIK', color: '#3B945E' },
+  rare:     { label: 'RARE',     etLabel: 'HARULDANE',  color: '#2A9DF4' },
+  epic:     { label: 'EPIC',     etLabel: 'EEPIKA',     color: '#FECC02' }
+};
+
+// Unlockable Non-Flag Ocean Color Palettes (Default: Natural Colors; rest drop by rarity on eating fish!)
+const FISH_PALETTES = [
   {
     id: 'natural',
-    name: 'LOODUSVÄRVID',
-    badge: '#FECC02',
+    name: 'NATURAL',
+    etName: 'LOODUSVÄRVID',
+    rarity: 'default',
+    dropChance: 0,
+    badge: '#FFFFFF',
+    swatches: ['#0072CE', '#3B945E', '#FECC02'],
     map: null
   },
   {
-    id: 'finland',
-    name: 'SOOME',
-    badge: '#8AC8FF',
+    id: 'deep_blue',
+    name: 'DEEP SEA BLUE',
+    etName: 'SÜVAMERE SININE',
+    rarity: 'common',
+    dropChance: 0.065,
+    badge: '#2A9DF4',
+    swatches: ['#001D38', '#0072CE', '#8AC8FF'],
     map: {
-      'D': '#003580', 'B': '#FFFFFF', 'L': '#E6F2FF', 'I': '#003580', 'S': '#BACCE0',
-      'G': '#003580', 'E': '#E6F2FF', 'U': '#003580', 'T': '#FFFFFF', 'R': '#0072CE', 'M': '#003580', 'Y': '#8AC8FF'
+      'G': '#003B73', 'E': '#0072CE', 'U': '#001D38', 'T': '#8AC8FF',
+      'M': '#003580', 'R': '#2A9DF4', 'P': '#8AC8FF', 'Y': '#E6F2FF', 'A': '#BACCE0',
+      'Z': '#001D38', 'H': '#006AA7', 'O': '#8AC8FF'
     }
   },
   {
-    id: 'sweden',
-    name: 'ROOTSI',
+    id: 'kelp_green',
+    name: 'KELP GREEN',
+    etName: 'VETIKAROHELINE',
+    rarity: 'common',
+    dropChance: 0.060,
+    badge: '#3B945E',
+    swatches: ['#004A30', '#006A44', '#6EE7A0'],
+    map: {
+      'N': '#002B1C', 'D': '#004A30', 'F': '#004A30', 'B': '#006A44', 'C': '#006A44',
+      'L': '#3B945E', 'I': '#8CE0B0', 'Z': '#003824', 'H': '#3B945E',
+      'U': '#003824', 'T': '#8CE0B0', 'R': '#FECC02', 'M': '#004A30', 'P': '#8CE0B0'
+    }
+  },
+  {
+    id: 'amber_gold',
+    name: 'AMBER GOLD',
+    etName: 'MEREVAIK',
+    rarity: 'uncommon',
+    dropChance: 0.040,
     badge: '#FECC02',
+    swatches: ['#6B3E00', '#D98200', '#FECC02'],
     map: {
-      'D': '#004B78', 'B': '#006AA7', 'L': '#2A9DF4', 'I': '#FECC02', 'S': '#FFE570', 'W': '#FECC02',
-      'G': '#004B78', 'E': '#006AA7', 'U': '#004B78', 'T': '#FECC02', 'R': '#FECC02', 'M': '#D98200'
+      'N': '#3D2200', 'D': '#6B3E00', 'F': '#6B3E00', 'B': '#D98200', 'C': '#D98200',
+      'L': '#FECC02', 'I': '#FFE885', 'G': '#6B3E00', 'E': '#D98200',
+      'Z': '#4A2B00', 'H': '#D98200', 'S': '#F5DFA0', 'R': '#FF7A1A', 'M': '#9E3039'
     }
   },
   {
-    id: 'latvia',
-    name: 'LÄTI',
+    id: 'coral_reef',
+    name: 'CORAL RED',
+    etName: 'KORALLIPUNANE',
+    rarity: 'uncommon',
+    dropChance: 0.038,
     badge: '#FF6B6B',
+    swatches: ['#6B1624', '#DC143C', '#FF8A8A'],
     map: {
-      'D': '#5E1920', 'B': '#9E3039', 'L': '#C94A54', 'I': '#FFFFFF', 'S': '#F2D5D7',
-      'G': '#5E1920', 'E': '#9E3039', 'U': '#5E1920', 'T': '#FFFFFF', 'R': '#FFFFFF', 'Y': '#FFFFFF'
+      'N': '#3D0B14', 'D': '#6B1624', 'F': '#6B1624', 'B': '#9E3039', 'C': '#9E3039',
+      'L': '#DC143C', 'I': '#FF8A8A', 'G': '#6B1624', 'E': '#DC143C',
+      'Z': '#52121D', 'H': '#DC143C', 'U': '#52121D', 'T': '#FF8A8A', 'Y': '#FFD27D'
     }
   },
   {
-    id: 'lithuania',
-    name: 'LEEDU',
+    id: 'frost_silver',
+    name: 'FROST SILVER',
+    etName: 'HÕBEKRISTALL',
+    rarity: 'rare',
+    dropChance: 0.024,
+    badge: '#E6F2FF',
+    swatches: ['#3D5A78', '#BACCE0', '#FFFFFF'],
+    map: {
+      'N': '#243A52', 'D': '#3D5A78', 'F': '#3D5A78', 'B': '#8CA6C2', 'C': '#8CA6C2',
+      'L': '#E6F2FF', 'I': '#FFFFFF', 'G': '#3D5A78', 'E': '#BACCE0',
+      'Z': '#3D5A78', 'H': '#BACCE0', 'U': '#3D5A78', 'T': '#E6F2FF',
+      'R': '#8AC8FF', 'M': '#3D5A78', 'P': '#E6F2FF', 'Y': '#FFFFFF', 'A': '#BACCE0'
+    }
+  },
+  {
+    id: 'storm_slate',
+    name: 'STORM SLATE',
+    etName: 'TORMIHALL',
+    rarity: 'rare',
+    dropChance: 0.022,
+    badge: '#78899B',
+    swatches: ['#1F2A36', '#5C6F82', '#FECC02'],
+    map: {
+      'N': '#131B24', 'D': '#283645', 'F': '#283645', 'B': '#4E6073', 'C': '#4E6073',
+      'L': '#78899B', 'I': '#FECC02', 'G': '#283645', 'E': '#5C6F82',
+      'U': '#283645', 'T': '#9EB0C2', 'R': '#FECC02', 'M': '#3D4B5A', 'P': '#FECC02'
+    }
+  },
+  {
+    id: 'midnight_gold',
+    name: 'MIDNIGHT GOLD',
+    etName: 'ÖÖKULD',
+    rarity: 'epic',
+    dropChance: 0.012,
     badge: '#FECC02',
+    swatches: ['#070C14', '#1B2840', '#FECC02'],
     map: {
-      'D': '#006A44', 'B': '#3B945E', 'L': '#FECC02', 'I': '#FECC02', 'S': '#F5E6A8',
-      'W': '#DC143C', 'R': '#DC143C', 'M': '#9E3039'
-    }
-  },
-  {
-    id: 'denmark',
-    name: 'TAANI',
-    badge: '#FF6B6B',
-    map: {
-      'D': '#8F0B20', 'B': '#C8102E', 'L': '#FFFFFF', 'I': '#FFFFFF', 'S': '#F5D8DC', 'W': '#FFFFFF',
-      'G': '#8F0B20', 'E': '#C8102E', 'U': '#8F0B20', 'T': '#FFFFFF', 'R': '#FFFFFF', 'Y': '#FFFFFF'
-    }
-  },
-  {
-    id: 'poland',
-    name: 'POOLA',
-    badge: '#FF6B6B',
-    map: {
-      'D': '#BACCE0', 'B': '#FFFFFF', 'L': '#FFFFFF', 'I': '#FFFFFF', 'S': '#DC143C', 'W': '#DC143C',
-      'G': '#FFFFFF', 'E': '#FFFFFF', 'U': '#FFFFFF', 'T': '#DC143C', 'R': '#DC143C', 'Y': '#DC143C'
-    }
-  },
-  {
-    id: 'germany',
-    name: 'SAKSAMAA',
-    badge: '#FECC02',
-    map: {
-      'D': '#000000', 'B': '#1C1C1C', 'L': '#DC143C', 'I': '#DC143C', 'S': '#FECC02', 'W': '#FECC02',
-      'G': '#000000', 'E': '#DC143C', 'U': '#000000', 'T': '#FECC02', 'R': '#DC143C', 'Y': '#FECC02'
+      'N': '#070C14', 'D': '#101A2B', 'F': '#101A2B', 'B': '#1B2840', 'C': '#1B2840',
+      'L': '#FECC02', 'I': '#FFE885', 'G': '#101A2B', 'E': '#233452',
+      'Z': '#0D1524', 'H': '#1B2840', 'S': '#D9A726', 'W': '#FFF3B0',
+      'R': '#FECC02', 'M': '#B87400', 'P': '#FFE885', 'U': '#101A2B', 'T': '#FECC02'
     }
   }
 ];
@@ -578,6 +624,584 @@ const FISH_SPRITES = {
       "............................................",
       "............................................"
     ]
+  ],
+
+  // 12. BOSS 2: Hallhüljes / Giant Grey Seal (Arctic Ice Sea Apex Mammal: Mottled Steel-Grey Fur, Flippers, Whiskers & Fangs, 42x16)
+  seal: [
+    [
+      "...........................KKKKKKK........",
+      "..................KKKKKKKKKZZZZZZZKK......",
+      ".............KKKKKZZZZZZZHHHHHHHHZZKK.....",
+      "KK........KKKZZZZHHHHZZHHHHZZHHHHHHHKK....",
+      "KKKK....KKZZZHHHHHHZZHHHHHHHHZZHHHHHHKK...",
+      ".KKKK.KKZZHHHZZHHHHHHHHHHZZHHHHHHKWKHHKK..",
+      "..KKKKZZHHHHHHHHZZHHHHHHHHHHHHHHHKWWHHHKK.",
+      "..KKKKZZHHHHHHZZHHHHHHZZHHHHHHHHHHHHHKKKW.",
+      ".KKKK.KKSSSSSSSSSSSSSSSSSSSSSSSSSHRRWWK.I.",
+      "KKKK....KKWWWWWWWWWWWWWWWWWWWWWWWHWWWWK.W.",
+      "KK.......KKKKKKKZZZZZKKKWWWWWWWWWWKKKK..I.",
+      "...............KZZZZZZK.KKKKKKKKKK........",
+      "..............KZZZZZZK....................",
+      ".............KZZZZZKK.....................",
+      "..............KKKKK.......................",
+      ".........................................."
+    ],
+    [
+      "...........................KKKKKKK........",
+      "..................KKKKKKKKKZZZZZZZKK......",
+      ".KK..........KKKKKZZZZZZZHHHHHHHHZZKK.....",
+      "..KKK.....KKKZZZZHHHHZZHHHHZZHHHHHHHKK....",
+      "...KKKK.KKZZZHHHHHHZZHHHHHHHHZZHHHHHHKK...",
+      "....KKKKZZHHHZZHHHHHHHHHHZZHHHHHHKWKHHKK..",
+      "...KKKZZHHHHHHHHZZHHHHHHHHHHHHHHHKWWHHHKK.",
+      "..KKKKZZHHHHHHZZHHHHHHZZHHHHHHHHHHHHHKKKW.",
+      ".KKK..KKSSSSSSSSSSSSSSSSSSSSSSSSSHRRWWK.I.",
+      "KK......KKWWWWWWWWWWWWWWWWWWWWWWWHWWWWK.W.",
+      ".........KKKKKKKZZZZZKKKWWWWWWWWWWKKKK..I.",
+      "................KZZZZZZK.KKKKKKKKKK.......",
+      ".................KZZZZZZK.................",
+      "..................KZZZZZKK................",
+      "...................KKKKK..................",
+      ".........................................."
+    ]
+  ],
+
+  // 13. BOSS 3: Mõõkkala / Giant Abyssal Swordfish (Open Ocean Apex Predator: Tall Crescent Sail, Iridescent Torpedo Body & Razor Sword, 50x16)
+  swordfish: [
+    [
+      "KK.....................KKKK.......................",
+      ".KKK..................KFFBK.......................",
+      "..KKK................KFFBBK.......................",
+      "...KKK..............KFFBBBK.......................",
+      "....KKK............KFFBBBBKK......................",
+      "....KKKK....KKKKKKKFFBBBBBBBKKKKKK................",
+      ".....KKKK.KKNNNNNNNNBBBBBBBBBBBBBKKKKK............",
+      "......KKKKNNFFLLLLLLLLLLLLLLLLLLBBKRYKKKKKKKKKKKKK",
+      "......KKKKNNCCCCCCCCYYYYYYYYYYYYBBKWWSSIIIIWWWWWWK",
+      ".....KKKK.KKSSSSSSSSSSSSSSSSSSSSSSKKKKKKKKKKKKKKKK",
+      "....KKKK....KKWWWWWWWWWWWWWWWWWWWWK...............",
+      "....KKK......KKKKKKKBBBBKKKKWWWWKK................",
+      "...KKK.............KBBBBK...KKKK..................",
+      "..KKK...............KBBBK.........................",
+      ".KKK.................KKKK.........................",
+      "KK................................................"
+    ],
+    [
+      ".KK....................KKKK.......................",
+      "..KKK.................KFFBK.......................",
+      "...KKK...............KFFBBK.......................",
+      "....KKK.............KFFBBBK.......................",
+      ".....KKK...........KFFBBBBKK......................",
+      ".....KKKK...KKKKKKKFFBBBBBBBKKKKKK................",
+      "......KKKKKKNNNNNNNNBBBBBBBBBBBBBKKKKK............",
+      "......KKKKNNFFLLLLLLLLLLLLLLLLLLBBKRYKKKKKKKKKKKKK",
+      "......KKKKNNCCCCCCCCYYYYYYYYYYYYBBKWWSSIIIIWWWWWWK",
+      "......KKKKKKSSSSSSSSSSSSSSSSSSSSSSKKKKKKKKKKKKKKKK",
+      ".....KKKK...KKWWWWWWWWWWWWWWWWWWWWK...............",
+      ".....KKK.....KKKKKKKBBBBKKKKWWWWKK................",
+      "....KKK............KBBBBK...KKKK..................",
+      "...KKK..............KBBBK.........................",
+      "..KKK................KKKK.........................",
+      ".KK..............................................."
+    ]
+  ],
+
+  // === LEVEL 2: NORTH SEA (PÕHJAMERI) NATIVE SPECIES ===
+
+  // 14. Krevett / North Sea Brown Shrimp (Warm Sand-Amber Shell & Translucent Legs, 13x8)
+  shrimp: [
+    [
+      "....KKKKKK...",
+      "..KKTTTTTTKK.",
+      "KKTAATTTPTTKK",
+      ".KTSSSTKWTTTK",
+      "..KUUUAAAAKKT",
+      "...K.K.K.K..T",
+      "..K..K..K....",
+      "............."
+    ],
+    [
+      "....KKKKKK...",
+      "..KKTTTTTTKK.",
+      ".KTAATTTPTTKK",
+      "KKTSSSTKWTTTK",
+      "..KUUUAAAAKK.",
+      "..K..K..K..KT",
+      "...K..K..K...",
+      "............."
+    ]
+  ],
+
+  // 15. Tobias / North Sea Sand Eel (Slender Emerald-Silver Shoaler, 20x7)
+  sandeel: [
+    [
+      ".....KKKKKKKKKKK....",
+      "K..KKGGGGEEEEEEEKKKK",
+      "KKKKESSSSSSSSSSKWSSK",
+      ".KKKWWWWWWWWWWWKWWWK",
+      "K..KKKKKKKKKKKKKKKK.",
+      "....................",
+      "...................."
+    ],
+    [
+      ".....KKKKKKKKKKK....",
+      ".K.KKGGGGEEEEEEEKKKK",
+      ".KKKESSSSSSSSSSKWSSK",
+      "..KKWWWWWWWWWWWKWWWK",
+      ".K.KKKKKKKKKKKKKKKK.",
+      "....................",
+      "...................."
+    ]
+  ],
+
+  // 16. Makrell / North Sea Mackerel (Iconic Wavy Tiger-Striped Blue-Green Back & Finlets, 26x10)
+  mackerel: [
+    [
+      "..........KKKKK..K.K......",
+      "K......KKKFFNFFKKK.KKK....",
+      "KKK..KKFFCCFFCCFFCCFFCKK..",
+      ".KKKKKCCEELCCEELCCEELCKWK.",
+      "..KKKKSSSSSSSSSSSSSSSSKWWK",
+      "..KKKKSSSSSSSSSSSSSSSSKSSK",
+      ".KKKKKWWWWWWWWWWWWWWWWWWWK",
+      "KKK..KKKKKKIIKKKK.K.KKKK..",
+      "K..........KK.............",
+      ".........................."
+    ],
+    [
+      "..........KKKKK..K.K......",
+      ".KK....KKKFFNFFKKK.KKK....",
+      "..KKKKKFFCCFFCCFFCCFFCKK..",
+      "...KKKCCEELCCEELCCEELCKWK.",
+      "..KKKKSSSSSSSSSSSSSSSSKWWK",
+      "..KKKKSSSSSSSSSSSSSSSSKSSK",
+      "...KKKWWWWWWWWWWWWWWWWWWWK",
+      "..KKKKKKKKKIIKKKK.K.KKKK..",
+      ".KK........KK.............",
+      ".........................."
+    ]
+  ],
+
+  // 17. Merilest / European Plaice (Olive-Brown Flatfish with Vivid Orange-Red Spots, 26x13)
+  plaice: [
+    [
+      "........KKKKKKKKKK........",
+      ".....KKKGGGGGGGGGGKKK.....",
+      "....KKUUUUUUUUUUUUUUKK....",
+      "K..KKUUGUUOOUUGUUOOUUKK...",
+      "KK.KUUUORUUUUUORUUUUKWKK..",
+      ".KKKUGUUOOUUGUUUUUUKWWKKK.",
+      "..KKUUUUUUUUGUUOORUKUKWWK.",
+      ".KKKUGUUORUUUUUORUUUWWKK..",
+      "KK.KKUUUUUGUUUUUUUUWWKK...",
+      "K...KKWWWWWWWWWWWWWWKK....",
+      ".....KKKGGGGGGGGGGKKK.....",
+      "........KKKKKKKKKK........",
+      ".........................."
+    ],
+    [
+      "........KKKKKKKKKK........",
+      ".....KKKGGGGGGGGGGKKK.....",
+      "....KKUUUUUUUUUUUUUUKK....",
+      ".K.KKUUGUUOOUUGUUOOUUKK...",
+      ".KKKUUUORUUUUUORUUUUKWKK..",
+      "..KKUGUUOOUUGUUUUUUKWWKKK.",
+      "..KKUUUUUUUUGUUOORUKUKWWK.",
+      "..KKUGUUORUUUUUORUUUWWKK..",
+      ".KKKKUUUUUGUUUUUUUUWWKK...",
+      ".K..KKWWWWWWWWWWWWWWKK....",
+      ".....KKKGGGGGGGGGGKKK.....",
+      "........KKKKKKKKKK........",
+      ".........................."
+    ]
+  ],
+
+  // 18. Kilttursk / North Sea Haddock (3 Dorsal Fins, Dark Lateral Line & Black Shoulder Thumbprint, 28x12)
+  haddock: [
+    [
+      "......KKKK..KKKK..KKK.......",
+      ".....KZZZZKKZZZZKKZZZK......",
+      "K...KZZZZZZZZZZZZZZZZZKKK...",
+      "KK.KKZHHHHHHHHHHHHHHHHZZKK..",
+      ".KKKZHHHHHHHHHHHHHKKHHHKWKK.",
+      "..KKZKKKKKKKKKKKKKKKHHKWWWKK",
+      "..KKSSSSSSSSSSSSSSKKSSKSSWWK",
+      ".KKKWWWWWWWWWWWWWWWWWWKKKKK.",
+      "KK.KKWWWWWWWWWWWWWWWWWWKK...",
+      "K...KKKKHHHHKKKKHHHHKKKK....",
+      "........KKKK....KKKK........",
+      "............................"
+    ],
+    [
+      "......KKKK..KKKK..KKK.......",
+      ".....KZZZZKKZZZZKKZZZK......",
+      ".K..KZZZZZZZZZZZZZZZZZKKK...",
+      ".KKKKZHHHHHHHHHHHHHHHHZZKK..",
+      "..KKZHHHHHHHHHHHHHKKHHHKWKK.",
+      "..KKZKKKKKKKKKKKKKKKHHKWWWKK",
+      "..KKSSSSSSSSSSSSSSKKSSKSSWWK",
+      "..KKWWWWWWWWWWWWWWWWWWKKKKK.",
+      ".KKKKWWWWWWWWWWWWWWWWWWKK...",
+      ".K..KKKKHHHHKKKKHHHHKKKK....",
+      ".......KKKK....KKKK.........",
+      "............................"
+    ]
+  ],
+
+  // 19. Merihunt / Atlantic Wolffish (Long Dorsal Fin, Banded Slate-Blue Body & Crushing White Fangs, 32x12)
+  wolffish: [
+    [
+      "......KKKKKKKKKKKKKKKKKKK.......",
+      "....KKZZZZZZZZZZZZZZZZZZZKK.....",
+      "K..KZZZHHZZZHHZZZHHZZZHHZZZKKK..",
+      "KK.KZZZHHZZZHHZZZHHZZZHHZZZKWKK.",
+      ".KKKZHZHHZHZHHZHZHHZHZHHZZZKWWKK",
+      "..KKZHHHHZHHHHZHHHHZHHHHZZZHHHHK",
+      "..KKZHZHHZHZHHZHZHHZHZHHZZZKKKKK",
+      ".KKKSSSSSSSSSSSSSSSSSSSSSSKWWKWK",
+      "KK.KKWWWWWWWWWWWWWWWWWWWWWKWKWKK",
+      "K...KKKKKKZZZZZZZZZZZZKKKKKKK...",
+      "..........KKKKKKKKKKKK..........",
+      "................................"
+    ],
+    [
+      "......KKKKKKKKKKKKKKKKKKK.......",
+      "....KKZZZZZZZZZZZZZZZZZZZKK.....",
+      ".K.KZZZHHZZZHHZZZHHZZZHHZZZKKK..",
+      ".KKKZZZHHZZZHHZZZHHZZZHHZZZKWKK.",
+      "..KKZHZHHZHZHHZHZHHZHZHHZZZKWWKK",
+      "..KKZHHHHZHHHHZHHHHZHHHHZZZHHHHK",
+      "..KKZHZHHZHZHHZHZHHZHZHHZZZKKKKK",
+      "..KKSSSSSSSSSSSSSSSSSSSSSSKWWKWK",
+      ".KKKKWWWWWWWWWWWWWWWWWWWWWKWKWKK",
+      ".K..KKKKKKZZZZZZZZZZZZKKKKKKK...",
+      ".........KKKKKKKKKKKK...........",
+      "................................"
+    ]
+  ],
+
+  // 20. Hiidlest / Atlantic Halibut (Massive Dark-Olive & Steel-Grey Diamond Flatfish, 34x14)
+  halibut: [
+    [
+      "...........KKKKKKKKKKKK...........",
+      "........KKKZZZZZZZZZZZZKKK........",
+      "......KKZZZGGGGZZZZGGGGZZZKK......",
+      "K...KKZZGGZZZZZZZZZZZZZZGGZZKK....",
+      "KK.KKZGGZZHHHHZZZZHHHHZZGGZZKWKK..",
+      ".KKKZZHHHHHHHHZZZZHHHHHHHHZZKWWKK.",
+      "..KKZHHHHHZZZZHHHHHHHHZZZZHHKWWKKK",
+      "..KKZHHHHHHHHHZZZZHHHHHHHHZZKSSWWK",
+      ".KKKZZSSSSSSSSSSSSSSSSSSSSSSWWKK..",
+      "KK.KKWWWWWWWWWWWWWWWWWWWWWWWWKK...",
+      "K...KKKWWWWWWWWWWWWWWWWWWWWKKK....",
+      "......KKZZZZZZZZZZZZZZZZZZKK......",
+      "........KKKKKKKKKKKKKKKKKK........",
+      ".................................."
+    ],
+    [
+      "...........KKKKKKKKKKKK...........",
+      "........KKKZZZZZZZZZZZZKKK........",
+      "......KKZZZGGGGZZZZGGGGZZZKK......",
+      ".K..KKZZGGZZZZZZZZZZZZZZGGZZKK....",
+      ".KKKKZGGZZHHHHZZZZHHHHZZGGZZKWKK..",
+      "..KKZZHHHHHHHHZZZZHHHHHHHHZZKWWKK.",
+      "..KKZHHHHHZZZZHHHHHHHHZZZZHHKWWKKK",
+      "..KKZHHHHHHHHHZZZZHHHHHHHHZZKSSWWK",
+      "..KKZZSSSSSSSSSSSSSSSSSSSSSSWWKK..",
+      ".KKKKWWWWWWWWWWWWWWWWWWWWWWWWKK...",
+      ".K..KKKWWWWWWWWWWWWWWWWWWWWKKK....",
+      "......KKZZZZZZZZZZZZZZZZZZKK......",
+      "........KKKKKKKKKKKKKKKKKK........",
+      ".................................."
+    ]
+  ],
+
+  // 21. Ogahai / North Sea Spiny Dogfish Shark (Spined Shark Dorsal Fin, Asymmetrical Tail & White Spots, 36x13)
+  dogfish: [
+    [
+      "KK.............KKK..................",
+      ".KK...........KWZKK.................",
+      "..KK.........KWZZZKK................",
+      "...KKK......KZZZZZZZKK..............",
+      "....KKK..KKKZZZZZZZZZZKKKKKK........",
+      ".....KKKKZZZHHSHHHSHHHSHHHZZKKKKK...",
+      "......KKKZZZZHHHHHHHHHHHHHZZKWZZKKK.",
+      ".....KKKKSSSSSSSSSSSSSSSSSHHKWWZZZZK",
+      "....KKK..KKWWWWWWWWWWWWWWWHHKKKKKKKK",
+      "...KK......KKKKKZZZZKKWWWWWKWWKWK...",
+      "................KZZZK..KKKKKKKK.....",
+      ".................KKKK...............",
+      "...................................."
+    ],
+    [
+      ".KK............KKK..................",
+      "..KK..........KWZKK.................",
+      "...KK........KWZZZKK................",
+      "....KKK.....KZZZZZZZKK..............",
+      ".....KKK.KKKZZZZZZZZZZKKKKKK........",
+      "......KKKZZZHHSHHHSHHHSHHHZZKKKKK...",
+      "......KKKZZZZHHHHHHHHHHHHHZZKWZZKKK.",
+      "......KKKSSSSSSSSSSSSSSSSSHHKWWZZZZK",
+      ".....KKK.KKWWWWWWWWWWWWWWWHHKKKKKKKK",
+      "....KK.....KKKKKZZZZKKWWWWWKWWKWK...",
+      "...............KZZZK...KKKKKKKK.....",
+      "................KKKK................",
+      "...................................."
+    ]
+  ],
+
+  // === LEVEL 3: ATLANTIC OCEAN (ATLANDI OOKEAN) NATIVE SPECIES ===
+
+  // 22. Krill / Atlantic Pelagic Krill (Translucent Coral-Pink & Crimson Swimmer, 13x8)
+  krill: [
+    [
+      "....KKKKKK...",
+      "..KKPPPPPPKK.",
+      "KKPWWPPRPPPKK",
+      ".KPPSSPKWPPPK",
+      "..KMMMRRRRKKP",
+      "...K.K.K.K..P",
+      "..K..K..K....",
+      "............."
+    ],
+    [
+      "....KKKKKK...",
+      "..KKPPPPPPKK.",
+      ".KPWWPPRPPPKK",
+      "KKPPSSPKWPPPK",
+      "..KMMMRRRRKK.",
+      "..K..K..K..KP",
+      "...K..K..K...",
+      "............."
+    ]
+  ],
+
+  // 23. Sardiin / Atlantic Sardine (Bright Pelagic Cobalt & Mirror Silver Shoaler, 19x9)
+  sardine: [
+    [
+      "........KKKKK......",
+      "K....KKKBBBBBKKKK..",
+      "KK.KKBBBBLLLLBBBBK.",
+      ".KKBBSSSSSSSSSSBBWK",
+      "..KSSSSSSSSSSSBKWIK",
+      ".KKSWWWWWWWWWWBWWK.",
+      "KK.KKWWWWWWWWWWKK..",
+      "K....KKKKSSKKKK....",
+      ".........KK........"
+    ],
+    [
+      "........KKKKK......",
+      ".K...KKKBBBBBKKKK..",
+      ".KKKKBBBBLLLLBBBBK.",
+      "..KKBSSSSSSSSSSBBWK",
+      "..KSSSSSSSSSSSBKWIK",
+      "..KKWWWWWWWWWWBWWK.",
+      ".KKKKWWWWWWWWWWKK..",
+      ".K...KKKKSSKKKK....",
+      "........KK........."
+    ]
+  ],
+
+  // 24. Meriahven / Atlantic Redfish (Vivid Crimson-Orange Spiny North Atlantic Rockfish, 24x12)
+  redfish: [
+    [
+      "......K.K.K.K.KKK.......",
+      ".....KRKRKRKRKRRRK......",
+      "K...KRRRRRRRRRRRRRKKK...",
+      "KK.KKRROOORROOORROORKK..",
+      ".KKKROOPPPPOOPPPPOOKWKK.",
+      "..KKROOPPPPPPPPPPPKWWWKK",
+      "..KKRROOORROOORROOKKSWWK",
+      ".KKKPPPPPPPPPPPPPPKWWWWK",
+      "KK.KKRRRRKKKKRRRRKKKKKK.",
+      "K....KRRK....KRRK.......",
+      ".....KKKK....KKKK.......",
+      "........................"
+    ],
+    [
+      "......K.K.K.K.KKK.......",
+      ".....KRKRKRKRKRRRK......",
+      ".K..KRRRRRRRRRRRRRKKK...",
+      ".KKKKRROOORROOORROORKK..",
+      "..KKROOPPPPOOPPPPOOKWKK.",
+      "..KKROOPPPPPPPPPPPKWWWKK",
+      "..KKRROOORROOORROOKKSWWK",
+      "..KKPPPPPPPPPPPPPPKWWWWK",
+      ".KKKKRRRRKKKKRRRRKKKKKK.",
+      ".K...KRRK....KRRK.......",
+      "....KKKK....KKKK........",
+      "........................"
+    ]
+  ],
+
+  // 25. Heik / European Hake (Sleek Silver-Steel Atlantic Hunter with Long Dorsal Fin, 28x11)
+  hake: [
+    [
+      "......KKKKKKKKKKKK.KKK......",
+      "K...KKZZZZZZZZZZZZKZZZKKK...",
+      "KK.KKZHHHHHHHHHHHHHHHHZZZKK.",
+      ".KKKZHSSSSSSSSSSSSSSSSHHKWKK",
+      "..KKSSSSSSSSSSSSSSSSSSSHKWWK",
+      "..KKWWWWWWWWWWWWWWWWWWSHKKKK",
+      ".KKKWWWWWWWWWWWWWWWWWWWKWKWK",
+      "KK.KKKKKKKHHHHHHHKKKKKKWKK..",
+      "K.........KKKKKKK...........",
+      "............................",
+      "............................"
+    ],
+    [
+      "......KKKKKKKKKKKK.KKK......",
+      ".K..KKZZZZZZZZZZZZKZZZKKK...",
+      ".KKKKZHHHHHHHHHHHHHHHHZZZKK.",
+      "..KKZHSSSSSSSSSSSSSSSSHHKWKK",
+      "..KKSSSSSSSSSSSSSSSSSSSHKWWK",
+      "..KKWWWWWWWWWWWWWWWWWWSHKKKK",
+      "..KKWWWWWWWWWWWWWWWWWWWKWKWK",
+      ".KKKKKKKKKHHHHHHHKKKKKKWKK..",
+      ".K........KKKKKKK...........",
+      "............................",
+      "............................"
+    ]
+  ],
+
+  // 26. Huntahven / European Seabass (Muscular Silver-Blue Back, Twin Spiny Dorsals & Gill Spot, 28x13)
+  seabass: [
+    [
+      ".......KKKKK..KKKK..........",
+      "......KDDDDDK.KDDDK.........",
+      "K....KDDDDDDDKDDDDDKKKK.....",
+      "KK..KKDDHHHHHDDDDHHHHDDKK...",
+      ".KKKKDHSSSSSSSSSSSSSKDHKWKK.",
+      "..KKKSSSSSSSSSSSSSSSKDKWWWKK",
+      "..KKKSSSSSSSSSSSSSSSSDKSSWWK",
+      ".KKKKWWWWWWWWWWWWWWWWWKWWKK.",
+      "KK..KKWWWWWWWWWWWWWWWWWWKK..",
+      "K....KKKKDDDDKKKKDDDDKKKK...",
+      ".........KDDK....KDDK.......",
+      ".........KKKK....KKKK.......",
+      "............................"
+    ],
+    [
+      ".......KKKKK..KKKK..........",
+      "......KDDDDDK.KDDDK.........",
+      ".K...KDDDDDDDKDDDDDKKKK.....",
+      ".KKKKKDDHHHHHDDDDHHHHDDKK...",
+      "..KKKDHSSSSSSSSSSSSSKDHKWKK.",
+      "..KKKSSSSSSSSSSSSSSSKDKWWWKK",
+      "..KKKSSSSSSSSSSSSSSSSDKSSWWK",
+      "..KKKWWWWWWWWWWWWWWWWWKWWKK.",
+      ".KKKKKWWWWWWWWWWWWWWWWWWKK..",
+      ".K...KKKKDDDDKKKKDDDDKKKK...",
+      "........KDDK....KDDK........",
+      "........KKKK....KKKK........",
+      "............................"
+    ]
+  ],
+
+  // 27. Pelamiid / Atlantic Bonito (Fast Torpedo Body, Oblique Dark Stripes & Golden Finlets, 32x12)
+  bonito: [
+    [
+      ".............KKKKK.K.K..........",
+      "K.........KKKFFFFFKKYKYK........",
+      "KKK....KKKFFNFFNFFNFFNFFKKKK....",
+      ".KKKK.KKFFBNFBNFBNFBNFBNFFFFKK..",
+      "..KKKKKBBLLLLLLLLLLLLLLLLBBKWKK.",
+      "...KKKKSSSSSSSSSSSSSSSSSSBBKWWWK",
+      "..KKKKKWWWWWWWWWWWWWWWWWWWWWWKK.",
+      ".KKKK..KKKKKKKBBKKKKYKYKKKKKK...",
+      "KKK...........KK....K.K.........",
+      "K...............................",
+      "................................",
+      "................................"
+    ],
+    [
+      ".............KKKKK.K.K..........",
+      ".KK.......KKKFFFFFKKYKYK........",
+      "..KKKK.KKKFFNFFNFFNFFNFFKKKK....",
+      "...KKKKKFFBNFBNFBNFBNFBNFFFFKK..",
+      "..KKKKKBBLLLLLLLLLLLLLLLLBBKWKK.",
+      "...KKKKSSSSSSSSSSSSSSSSSSBBKWWWK",
+      "...KKKKWWWWWWWWWWWWWWWWWWWWWWKK.",
+      "..KKKK.KKKKKKKBBKKKKYKYKKKKKK...",
+      ".KK...........KK....K.K.........",
+      "................................",
+      "................................",
+      "................................"
+    ]
+  ],
+
+  // 28. Tuunikala / Atlantic Bluefin Tuna (Massive Metallic Cobalt Torpedo, Yellow Finlets & Crescent Tail, 36x15)
+  tuna: [
+    [
+      "KK..............KKKK................",
+      ".KK............KFFBK..K.K.K.........",
+      "..KKK.........KFFBBKKKYKYKYK........",
+      "...KKK....KKKKNNNNNNFFFFFFFFKKKK....",
+      "....KKKK.KKNNNBBBBBBBBBBBBBBFFFFKK..",
+      ".....KKKKNNBBBLLLLLLLLLLLLLLBBBBKWKK",
+      ".....KKKKBBSSSSSSSSSSSSSSSSSSSSBKWWK",
+      ".....KKKKSSSSSSSSSSSSSSSSSSSSSSBKSSK",
+      "....KKKK.KKWWWWWWWWWWWWWWWWWWWWWWKK.",
+      "...KKK....KKKWWWWWWWWWWWWWWWWWWWKK..",
+      "..KKK.......KKKKKBBKKKKYKYKYKKKK....",
+      ".KK.............KBBK...K.K.K........",
+      "KK...............KK.................",
+      "....................................",
+      "...................................."
+    ],
+    [
+      ".KK.............KKKK................",
+      "..KK...........KFFBK..K.K.K.........",
+      "...KKK........KFFBBKKKYKYKYK........",
+      "....KKK...KKKKNNNNNNFFFFFFFFKKKK....",
+      ".....KKKKKKNNNBBBBBBBBBBBBBBFFFFKK..",
+      ".....KKKKNNBBBLLLLLLLLLLLLLLBBBBKWKK",
+      ".....KKKKBBSSSSSSSSSSSSSSSSSSSSBKWWK",
+      ".....KKKKSSSSSSSSSSSSSSSSSSSSSSBKSSK",
+      ".....KKKKKKWWWWWWWWWWWWWWWWWWWWWWKK.",
+      "....KKK...KKKWWWWWWWWWWWWWWWWWWWKK..",
+      "...KKK......KKKKKBBKKKKYKYKYKKKK....",
+      "..KK............KBBK...K.K.K........",
+      ".KK..............KK.................",
+      "....................................",
+      "...................................."
+    ]
+  ],
+
+  // 29. Sinihai / Atlantic Blue Shark (Sleek Indigo-Blue Pelagic Shark, Swept Fins & Sharp Jaws, 40x14)
+  blueshark: [
+    [
+      "KK................KKK...................",
+      ".KKK.............KFFBK..................",
+      "..KKK...........KFFBBBK.................",
+      "...KKK.........KFFBBBBBK................",
+      "....KKKK....KKKNNNNBBBBBKKKKKKKK........",
+      ".....KKKK.KKNNNBBBBLLLLLBBBBBBBBKKKKKK..",
+      "......KKKKNNBBBBLLLLLLLLLLLLLLLLBBKWBBKK",
+      "......KKKKSSSSSSSSSSSSSSSSSSSSSSBBKWWBBK",
+      ".....KKKK.KKWWWWWWWWWWWWWWWWWWWWBBKKKKKK",
+      "....KKK.....KKKKKKBBBBKKWWWWWWWKWWKWKWK.",
+      "...KK............KBBBBK..KKKKKKKKKKKK...",
+      "................KBBBBK..................",
+      ".................KKKK...................",
+      "........................................"
+    ],
+    [
+      ".KK...............KKK...................",
+      "..KKK............KFFBK..................",
+      "...KKK..........KFFBBBK.................",
+      "....KKK........KFFBBBBBK................",
+      ".....KKKK...KKKNNNNBBBBBKKKKKKKK........",
+      "......KKKKKKNNNBBBBLLLLLBBBBBBBBKKKKKK..",
+      "......KKKKNNBBBBLLLLLLLLLLLLLLLLBBKWBBKK",
+      "......KKKKSSSSSSSSSSSSSSSSSSSSSSBBKWWBBK",
+      "......KKKKKKWWWWWWWWWWWWWWWWWWWWBBKKKKKK",
+      ".....KKK....KKKKKKBBBBKKWWWWWWWKWWKWKWK.",
+      "....KK...........KBBBBK..KKKKKKKKKKKK...",
+      ".................KBBBBK.................",
+      "..................KKKK..................",
+      "........................................"
+    ]
   ]
 };
 
@@ -633,6 +1257,16 @@ const UI_SPRITES = {
     ".KWWKWWK.",
     ".KWKWKWK.",
     "..KKKKK.."
+  ],
+  trophy: [
+    ".KKKKKKK.",
+    "KKYYYYYKK",
+    "K.KYYYK.K",
+    ".KKYYYKK.",
+    "...KYK...",
+    "...KYK...",
+    "..KAAAK..",
+    ".KKKKKKK."
   ]
 };
 
@@ -665,193 +1299,276 @@ function getSpriteCanvas(key, grid, overrideColors = null) {
   return c;
 }
 
-// Playable Baltic Native Fish Roster (100% Estonian)
+// Expanded Unlockable Playable Fish Roster across all 3 Seas!
+// Starter (Herring / Räim) is unlocked by default; others unlock by eating unlockEats of that species.
 const PLAYABLE_SPECIES = [
   {
     id: 'herring',
+    region: 0,
+    rarity: 'starter',
+    unlockEats: 0,
+    enName: 'HERRING',
     estName: 'RÄIM',
-    subName: 'RAHVUSKALA',
-    flagId: 'estonia',
+    enSubName: 'SWIFT SCHOOLER',
+    subName: 'VÄLE PARVEKALA',
     sprite: 'herring',
-    desc: 'EESTI RAHVUSKALA! VÄLE UJUJA JA KIIRE SÖÖST.',
-    speedMult: 1.13,
-    dashCdMult: 0.80,
-    biteMult: 1.0,
+    enDesc: 'FAST SWIMMER & SHORT DASH COOLDOWN',
+    desc: 'KIIRE UJUJA & LÜHIKE SÖÖSTU TAASTUMINE',
+    speedMult: 1.12,
+    dashCdMult: 0.82,
+    biteMult: 1.00,
     hpBonus: 0,
-    massMult: 1.06
+    massMult: 1.06,
+    tailMult: 1.00,
+    magnetBonus: 0
   },
   {
     id: 'perch',
+    region: 0,
+    rarity: 'common',
+    unlockEats: 100,
+    enName: 'PERCH',
     estName: 'AHVEN',
+    enSubName: 'STRIPED HUNTER',
     subName: 'VÖÖDILINE KÜTT',
-    flagId: 'lithuania',
     sprite: 'perch',
-    desc: 'OGALISE SELJAUIMEGA KISKJA. +1 LISAELU.',
+    enDesc: 'SPINY HUNTER. +1 HP & STRONGER JAWS',
+    desc: 'OGALINE KISKJA. +1 ELU & TUGEVAMAD LÕUAD',
     speedMult: 1.02,
-    dashCdMult: 0.95,
+    dashCdMult: 0.94,
     biteMult: 1.05,
     hpBonus: 1,
-    massMult: 1.0
-  },
-  {
-    id: 'pike',
-    estName: 'HAUG',
-    subName: 'VARITSEV KISKJA',
-    flagId: 'lithuania',
-    sprite: 'pike',
-    desc: 'PIKK TORPEEDO. TUGEV SÖÖST JA SABAHAMMUSTUS.',
-    speedMult: 0.97,
-    dashCdMult: 1.02,
-    biteMult: 1.10,
-    hpBonus: 0,
-    massMult: 1.03
+    massMult: 1.00,
+    tailMult: 1.00,
+    magnetBonus: 0
   },
   {
     id: 'flounder',
+    region: 0,
+    rarity: 'common',
+    unlockEats: 100,
+    enName: 'FLOUNDER',
     estName: 'LEST',
+    enSubName: 'FLAT BOTTOMFISH',
     subName: 'LAME PÕHJAKALA',
-    flagId: 'latvia',
-    desc: 'SITKE PÕHJAKALA. +1 LISAELU JA PÄRLIMAGNET.',
     sprite: 'flounder',
-    speedMult: 0.93,
+    enDesc: 'TOUGH BOTTOMFISH. +1 HP & PEARL MAGNET',
+    desc: 'SITKE PÕHJAKALA. +1 ELU & PÄRLIMAGNET',
+    speedMult: 0.94,
     dashCdMult: 0.94,
     biteMult: 1.02,
     hpBonus: 1,
-    massMult: 1.0
+    massMult: 1.00,
+    tailMult: 1.00,
+    magnetBonus: 20
+  },
+  {
+    id: 'pike',
+    region: 0,
+    rarity: 'uncommon',
+    unlockEats: 50,
+    enName: 'PIKE',
+    estName: 'HAUG',
+    enSubName: 'AMBUSH PREDATOR',
+    subName: 'VARITSEV KISKJA',
+    sprite: 'pike',
+    enDesc: 'STRONG JAWS & +45% TAIL-BITE DAMAGE',
+    desc: 'TUGEVAD LÕUAD & +45% SABAHAMMUSTUSE KAHJU',
+    speedMult: 0.98,
+    dashCdMult: 1.00,
+    biteMult: 1.10,
+    hpBonus: 0,
+    massMult: 1.03,
+    tailMult: 1.45,
+    magnetBonus: 0
+  },
+  {
+    id: 'salmon',
+    region: 0,
+    rarity: 'rare',
+    unlockEats: 30,
+    enName: 'SALMON',
+    estName: 'LÕHE',
+    enSubName: 'MIGRANT SWIMMER',
+    subName: 'SUUR RÄNDKALA',
+    sprite: 'salmon',
+    enDesc: 'POWERFUL SWIMMER & +14% FASTER GROWTH',
+    desc: 'VÕIMAS UJUJA & +14% KIIREM KASV',
+    speedMult: 1.09,
+    dashCdMult: 0.88,
+    biteMult: 1.06,
+    hpBonus: 0,
+    massMult: 1.14,
+    tailMult: 1.15,
+    magnetBonus: 0
+  },
+  {
+    id: 'mackerel',
+    region: 1,
+    rarity: 'common',
+    unlockEats: 100,
+    enName: 'MACKEREL',
+    estName: 'MAKRELL',
+    enSubName: 'NORTH SEA DART',
+    subName: 'PÕHJAMERE NOOL',
+    sprite: 'mackerel',
+    enDesc: 'BLISTERING SPEED & RAPID DASH',
+    desc: 'ÜLIKIIRE UJUMINE & VÄLKKIIRE SÖÖST',
+    speedMult: 1.18,
+    dashCdMult: 0.78,
+    biteMult: 1.00,
+    hpBonus: 0,
+    massMult: 1.05,
+    tailMult: 1.05,
+    magnetBonus: 0
+  },
+  {
+    id: 'wolffish',
+    region: 1,
+    rarity: 'uncommon',
+    unlockEats: 45,
+    enName: 'WOLFFISH',
+    estName: 'MERIHUNT',
+    enSubName: 'REEF CRUSHER',
+    subName: 'KARIDE KISKJA',
+    sprite: 'wolffish',
+    enDesc: 'CRUSHING JAWS (+14%) & +1 BONUS HP',
+    desc: 'PURUSTAVAD LÕUAD (+14%) & +1 LISAELU',
+    speedMult: 0.96,
+    dashCdMult: 0.98,
+    biteMult: 1.14,
+    hpBonus: 1,
+    massMult: 1.02,
+    tailMult: 1.25,
+    magnetBonus: 0
+  },
+  {
+    id: 'dogfish',
+    region: 1,
+    rarity: 'rare',
+    unlockEats: 25,
+    enName: 'DOGFISH',
+    estName: 'OGAHAI',
+    enSubName: 'NORTH SEA SHARK',
+    subName: 'PÕHJAMERE HAI',
+    sprite: 'dogfish',
+    enDesc: 'AGILE SHARK: FAST & +30% TAIL DAMAGE',
+    desc: 'VÄLE HAI: KIIRE & +30% SABALÖÖGI KAHJU',
+    speedMult: 1.10,
+    dashCdMult: 0.88,
+    biteMult: 1.12,
+    hpBonus: 0,
+    massMult: 1.06,
+    tailMult: 1.30,
+    magnetBonus: 0
+  },
+  {
+    id: 'tuna',
+    region: 2,
+    rarity: 'rare',
+    unlockEats: 25,
+    enName: 'TUNA',
+    estName: 'TUUNIKALA',
+    enSubName: 'ATLANTIC TORPEDO',
+    subName: 'ATLANDI TORPEEDO',
+    sprite: 'tuna',
+    enDesc: 'OCEAN POWER: FAST, +1 HP & +10% GROWTH',
+    desc: 'OOKEANI JÕUD: KIIRE, +1 ELU & +10% KASV',
+    speedMult: 1.15,
+    dashCdMult: 0.84,
+    biteMult: 1.08,
+    hpBonus: 1,
+    massMult: 1.10,
+    tailMult: 1.20,
+    magnetBonus: 0
+  },
+  {
+    id: 'blueshark',
+    region: 2,
+    rarity: 'epic',
+    unlockEats: 15,
+    enName: 'BLUE SHARK',
+    estName: 'SINIHAI',
+    enSubName: 'OPEN SEA APEX',
+    subName: 'AVAMERE TIPPKÜTT',
+    sprite: 'blueshark',
+    enDesc: 'APEX: +16% JAWS, +1 HP & +40% TAIL DMG',
+    desc: 'TIPPKISKJA: +16% LÕUG, +1 ELU & +40% SABA',
+    speedMult: 1.13,
+    dashCdMult: 0.85,
+    biteMult: 1.16,
+    hpBonus: 1,
+    massMult: 1.08,
+    tailMult: 1.40,
+    magnetBonus: 0
   }
 ];
 
-// Wild Ecosystem Species across Baltic Sea Depths (100% Estonian)
+// Wild Ecosystem Species across 3 Regional Seas (English default + Estonian optional)
+// region: 0 = Baltic Sea, 1 = North Sea, 2 = Atlantic Ocean
 const WILD_SPECIES = [
-  { id: 'mysid',       estName: 'MÜSIID',    roleName: 'PISIVÄHK',        flagId: 'finland',   sprite: 'mysid',       minSize: 5,  maxSize: 8,  speed: 24, lungeSpd: 0,   aggro: 0.0,  pearlChance: 0.18, pearls: 1, xp: 4,   minWave: 1 },
-  { id: 'sprat',       estName: 'KILU',      roleName: 'PARVEKALA',       flagId: 'finland',   sprite: 'sprat',       minSize: 8,  maxSize: 13, speed: 44, lungeSpd: 0,   aggro: 0.0,  pearlChance: 0.30, pearls: 1, xp: 7,   minWave: 1 },
-  { id: 'stickleback', estName: 'OGALIK',    roleName: 'OGALINE KALA',    flagId: 'denmark',   sprite: 'stickleback', minSize: 10, maxSize: 15, speed: 42, lungeSpd: 95,  aggro: 0.30, pearlChance: 0.42, pearls: 1, xp: 10,  minWave: 1 },
-  { id: 'herring',     estName: 'RÄIM',      roleName: 'RAHVUSKALA',      flagId: 'estonia',   sprite: 'herring',     minSize: 12, maxSize: 21, speed: 50, lungeSpd: 0,   aggro: 0.15, pearlChance: 0.55, pearls: 1, xp: 14,  minWave: 1 },
-  { id: 'flounder',    estName: 'LEST',      roleName: 'PÕHJAKALA',       flagId: 'latvia',    sprite: 'flounder',    minSize: 15, maxSize: 26, speed: 40, lungeSpd: 110, aggro: 0.40, pearlChance: 0.75, pearls: 1, xp: 19,  minWave: 1 },
-  { id: 'perch',       estName: 'AHVEN',     roleName: 'RÖÖVKALA',        flagId: 'lithuania', sprite: 'perch',       minSize: 17, maxSize: 30, speed: 54, lungeSpd: 135, aggro: 0.68, pearlChance: 0.90, pearls: 1, xp: 25,  minWave: 1 },
-  { id: 'garfish',     estName: 'TUULEHAUG', roleName: 'NOKK-KISKJA',     flagId: 'sweden',    sprite: 'garfish',     minSize: 21, maxSize: 36, speed: 66, lungeSpd: 162, aggro: 0.75, pearlChance: 1.00, pearls: 1, xp: 32,  minWave: 2 },
-  { id: 'cod',         estName: 'TURSK',     roleName: 'SÜVAMERE KISKJA', flagId: 'sweden',    sprite: 'cod',         minSize: 25, maxSize: 44, speed: 52, lungeSpd: 138, aggro: 0.72, pearlChance: 1.00, pearls: 2, xp: 44,  minWave: 2 },
-  { id: 'pike',        estName: 'HAUG',      roleName: 'TIPPKISKJA',      flagId: 'lithuania', sprite: 'pike',        minSize: 29, maxSize: 52, speed: 60, lungeSpd: 168, aggro: 0.82, pearlChance: 1.00, pearls: 2, xp: 58,  minWave: 3 },
-  { id: 'salmon',      estName: 'LÕHE',      roleName: 'SUUR RÖÖVKALA',   flagId: 'poland',    sprite: 'salmon',      minSize: 35, maxSize: 62, speed: 64, lungeSpd: 165, aggro: 0.80, pearlChance: 1.00, pearls: 3, xp: 75,  minWave: 4 },
-  { id: 'sturgeon',    estName: 'HIIDTUUR',  roleName: 'SOOMUSHIIGLANE',  flagId: 'germany',   sprite: 'sturgeon',    minSize: 58, maxSize: 80, speed: 54, lungeSpd: 172, aggro: 1.00, pearlChance: 1.00, pearls: 12,xp: 220, minWave: 5, isBoss: true }
+  // --- REGION 0: BALTIC SEA / LÄÄNEMERI ---
+  { id: 'mysid',       region: 0, isTinyPrey: true, enName: 'MYSID',       estName: 'MÜSIID',    enRoleName: 'TINY SHRIMP',     roleName: 'PISIVÄHK',        sprite: 'mysid',       minSize: 5,  maxSize: 8,  speed: 24, lungeSpd: 0,   aggro: 0.0,  pearlChance: 0.18, pearls: 1, xp: 4,   minWave: 1 },
+  { id: 'sprat',       region: 0, enName: 'SPRAT',       estName: 'KILU',      enRoleName: 'SCHOOL FISH',     roleName: 'PARVEKALA',       sprite: 'sprat',       minSize: 8,  maxSize: 13, speed: 44, lungeSpd: 0,   aggro: 0.0,  pearlChance: 0.30, pearls: 1, xp: 7,   minWave: 1 },
+  { id: 'stickleback', region: 0, enName: 'STICKLEBACK', estName: 'OGALIK',    enRoleName: 'SPINY FISH',      roleName: 'OGALINE KALA',    sprite: 'stickleback', minSize: 10, maxSize: 15, speed: 42, lungeSpd: 95,  aggro: 0.30, pearlChance: 0.42, pearls: 1, xp: 10,  minWave: 1 },
+  { id: 'herring',     region: 0, enName: 'HERRING',     estName: 'RÄIM',      enRoleName: 'SCHOOL FISH',     roleName: 'PARVEKALA',       sprite: 'herring',     minSize: 12, maxSize: 21, speed: 50, lungeSpd: 0,   aggro: 0.15, pearlChance: 0.55, pearls: 1, xp: 14,  minWave: 1 },
+  { id: 'flounder',    region: 0, enName: 'FLOUNDER',    estName: 'LEST',      enRoleName: 'FLATFISH',        roleName: 'PÕHJAKALA',       sprite: 'flounder',    minSize: 15, maxSize: 26, speed: 40, lungeSpd: 110, aggro: 0.40, pearlChance: 0.75, pearls: 1, xp: 19,  minWave: 1 },
+  { id: 'perch',       region: 0, enName: 'PERCH',       estName: 'AHVEN',     enRoleName: 'PREDATOR',        roleName: 'RÖÖVKALA',        sprite: 'perch',       minSize: 17, maxSize: 30, speed: 54, lungeSpd: 135, aggro: 0.68, pearlChance: 0.90, pearls: 1, xp: 25,  minWave: 1 },
+  { id: 'garfish',     region: 0, enName: 'GARFISH',     estName: 'TUULEHAUG', enRoleName: 'BEAK HUNTER',     roleName: 'NOKK-KISKJA',     sprite: 'garfish',     minSize: 21, maxSize: 36, speed: 66, lungeSpd: 162, aggro: 0.75, pearlChance: 1.00, pearls: 1, xp: 32,  minWave: 2 },
+  { id: 'cod',         region: 0, enName: 'COD',         estName: 'TURSK',     enRoleName: 'DEEP HUNTER',     roleName: 'SÜVAMERE KISKJA', sprite: 'cod',         minSize: 25, maxSize: 44, speed: 52, lungeSpd: 138, aggro: 0.72, pearlChance: 1.00, pearls: 2, xp: 44,  minWave: 2 },
+  { id: 'pike',        region: 0, enName: 'PIKE',        estName: 'HAUG',      enRoleName: 'APEX HUNTER',     roleName: 'TIPPKISKJA',      sprite: 'pike',        minSize: 29, maxSize: 52, speed: 60, lungeSpd: 168, aggro: 0.82, pearlChance: 1.00, pearls: 2, xp: 58,  minWave: 3 },
+  { id: 'salmon',      region: 0, enName: 'SALMON',      estName: 'LÕHE',      enRoleName: 'BIG HUNTER',      roleName: 'SUUR RÖÖVKALA',   sprite: 'salmon',      minSize: 35, maxSize: 62, speed: 64, lungeSpd: 165, aggro: 0.80, pearlChance: 1.00, pearls: 3, xp: 75,  minWave: 4 },
+  { id: 'sturgeon',    region: 0, enName: 'STURGEON',    estName: 'HIIDTUUR',  enRoleName: 'ARMORED GIANT',   roleName: 'SOOMUSHIIGLANE',  sprite: 'sturgeon',    minSize: 58, maxSize: 80, speed: 54, lungeSpd: 172, aggro: 1.00, pearlChance: 1.00, pearls: 12, xp: 220, minWave: 5, isBoss: true, bossLevel: 0 },
+
+  // --- REGION 1: NORTH SEA / PÕHJAMERI ---
+  { id: 'shrimp',      region: 1, isTinyPrey: true, enName: 'SHRIMP',      estName: 'KREVETT',   enRoleName: 'SEA PRAWN',       roleName: 'PÕHJAVÄHK',       sprite: 'shrimp',      minSize: 6,  maxSize: 10, speed: 26, lungeSpd: 0,   aggro: 0.0,  pearlChance: 0.24, pearls: 1, xp: 8,   minWave: 1 },
+  { id: 'sandeel',     region: 1, enName: 'SANDEEL',     estName: 'TOBIAS',    enRoleName: 'SCHOOL FISH',     roleName: 'PARVEKALA',       sprite: 'sandeel',     minSize: 9,  maxSize: 16, speed: 52, lungeSpd: 0,   aggro: 0.0,  pearlChance: 0.38, pearls: 1, xp: 13,  minWave: 1 },
+  { id: 'mackerel',    region: 1, enName: 'MACKEREL',    estName: 'MAKRELL',   enRoleName: 'FAST SCHOOLER',   roleName: 'KIIRE PARVEKALA', sprite: 'mackerel',    minSize: 13, maxSize: 24, speed: 62, lungeSpd: 125, aggro: 0.28, pearlChance: 0.62, pearls: 1, xp: 20,  minWave: 1 },
+  { id: 'plaice',      region: 1, enName: 'PLAICE',      estName: 'MERILEST',  enRoleName: 'SPOTTED FLAT',    roleName: 'TÄPILINE LEST',   sprite: 'plaice',      minSize: 17, maxSize: 30, speed: 42, lungeSpd: 118, aggro: 0.42, pearlChance: 0.78, pearls: 1, xp: 28,  minWave: 1 },
+  { id: 'haddock',     region: 1, enName: 'HADDOCK',     estName: 'KILTTURSK', enRoleName: 'NORTH SEA FISH',  roleName: 'PÕHJAMERE KALA',  sprite: 'haddock',     minSize: 21, maxSize: 37, speed: 54, lungeSpd: 142, aggro: 0.64, pearlChance: 0.92, pearls: 2, xp: 38,  minWave: 1 },
+  { id: 'wolffish',    region: 1, enName: 'WOLFFISH',    estName: 'MERIHUNT',  enRoleName: 'REEF HUNTER',     roleName: 'KARIKISKJA',      sprite: 'wolffish',    minSize: 26, maxSize: 47, speed: 52, lungeSpd: 158, aggro: 0.78, pearlChance: 1.00, pearls: 2, xp: 52,  minWave: 2 },
+  { id: 'halibut',     region: 1, enName: 'HALIBUT',     estName: 'HIIDLEST',  enRoleName: 'GIANT FLATFISH',  roleName: 'SUUR PÕHJAKALA',  sprite: 'halibut',     minSize: 31, maxSize: 56, speed: 48, lungeSpd: 154, aggro: 0.74, pearlChance: 1.00, pearls: 3, xp: 68,  minWave: 3 },
+  { id: 'dogfish',     region: 1, enName: 'DOGFISH',     estName: 'OGAHAI',    enRoleName: 'NORTH SEA SHARK', roleName: 'PÕHJAMERE HAI',   sprite: 'dogfish',     minSize: 37, maxSize: 66, speed: 66, lungeSpd: 180, aggro: 0.86, pearlChance: 1.00, pearls: 3, xp: 88,  minWave: 4 },
+  { id: 'seal',        region: 1, enName: 'GREY SEAL',   estName: 'HALLHÜLJES',enRoleName: 'NORTH SEA APEX',  roleName: 'PÕHJAMERE KÜTT',  sprite: 'seal',        minSize: 64, maxSize: 88, speed: 64, lungeSpd: 196, aggro: 1.00, pearlChance: 1.00, pearls: 16, xp: 300, minWave: 5, isBoss: true, bossLevel: 1 },
+
+  // --- REGION 2: ATLANTIC OCEAN / ATLANDI OOKEAN ---
+  { id: 'krill',       region: 2, isTinyPrey: true, enName: 'KRILL',       estName: 'KRILL',     enRoleName: 'OCEAN KRILL',     roleName: 'OOKEANI VÄHK',    sprite: 'krill',       minSize: 6,  maxSize: 10, speed: 28, lungeSpd: 0,   aggro: 0.0,  pearlChance: 0.28, pearls: 1, xp: 10,  minWave: 1 },
+  { id: 'sardine',     region: 2, enName: 'SARDINE',     estName: 'SARDIIN',   enRoleName: 'OCEAN SCHOOL',    roleName: 'OOKEANI PARV',    sprite: 'sardine',     minSize: 10, maxSize: 18, speed: 54, lungeSpd: 0,   aggro: 0.0,  pearlChance: 0.45, pearls: 1, xp: 17,  minWave: 1 },
+  { id: 'redfish',     region: 2, enName: 'REDFISH',     estName: 'MERIAHVEN', enRoleName: 'DEEP REDFISH',    roleName: 'PUNANE KALA',     sprite: 'redfish',     minSize: 15, maxSize: 27, speed: 50, lungeSpd: 132, aggro: 0.45, pearlChance: 0.68, pearls: 1, xp: 26,  minWave: 1 },
+  { id: 'hake',        region: 2, enName: 'HAKE',        estName: 'HEIK',      enRoleName: 'ATLANTIC HUNTER', roleName: 'ATLANDI KÜTT',    sprite: 'hake',        minSize: 19, maxSize: 34, speed: 58, lungeSpd: 152, aggro: 0.65, pearlChance: 0.85, pearls: 2, xp: 38,  minWave: 1 },
+  { id: 'seabass',     region: 2, enName: 'SEA BASS',    estName: 'HUNTAHVEN', enRoleName: 'PREDATOR',        roleName: 'RÖÖVKALA',        sprite: 'seabass',     minSize: 23, maxSize: 41, speed: 62, lungeSpd: 162, aggro: 0.72, pearlChance: 0.96, pearls: 2, xp: 52,  minWave: 1 },
+  { id: 'bonito',      region: 2, enName: 'BONITO',      estName: 'PELAMIID',  enRoleName: 'PELAGIC HUNTER',  roleName: 'AVAMERE KÜTT',    sprite: 'bonito',      minSize: 28, maxSize: 50, speed: 70, lungeSpd: 185, aggro: 0.80, pearlChance: 1.00, pearls: 3, xp: 70,  minWave: 2 },
+  { id: 'tuna',        region: 2, enName: 'TUNA',        estName: 'TUUNIKALA', enRoleName: 'ATLANTIC TUNA',   roleName: 'ATLANDI TUUN',    sprite: 'tuna',        minSize: 35, maxSize: 64, speed: 74, lungeSpd: 198, aggro: 0.84, pearlChance: 1.00, pearls: 4, xp: 92,  minWave: 3 },
+  { id: 'blueshark',   region: 2, enName: 'BLUE SHARK',  estName: 'SINIHAI',   enRoleName: 'OPEN SEA SHARK',  roleName: 'AVAMERE HAI',     sprite: 'blueshark',   minSize: 41, maxSize: 74, speed: 72, lungeSpd: 205, aggro: 0.90, pearlChance: 1.00, pearls: 4, xp: 115, minWave: 4 },
+  { id: 'swordfish',   region: 2, enName: 'SWORDFISH',   estName: 'MÕÕKKALA',  enRoleName: 'ATLANTIC BLADE',  roleName: 'ATLANDI MÕÕK',    sprite: 'swordfish',   minSize: 70, maxSize: 96, speed: 72, lungeSpd: 268, aggro: 1.00, pearlChance: 1.00, pearls: 22, xp: 400, minWave: 5, isBoss: true, bossLevel: 2 }
 ];
 
-// Estonian Flag Banner Helper
-function drawEstonianFlag(ctx, x, y, w, bandH) {
-  drawBalticFlag(ctx, 'estonia', x, y, w, bandH * 3);
-}
-
-// Authentic Pixel-Art Baltic Sea National Flags!
-// Correctly renders Nordic Crosses (Sweden, Denmark, Finland), Polish 2-band bicolor, Latvian 2:1:2 carmine, & tricolors!
-function drawBalticFlag(ctx, nationId, x, y, w, h) {
-  const id = String(nationId || 'estonia').toLowerCase();
+// Clean 3-Stripe Ocean Palette Swatch Badge (for unlockable palettes, no national flags)
+function drawPaletteSwatch(ctx, swatches, x, y, w, h) {
+  const cols = swatches && swatches.length ? swatches : ['#0072CE', '#3B945E', '#FECC02'];
   const rx = Math.round(x);
   const ry = Math.round(y);
   const rw = Math.max(6, Math.round(w));
   const rh = Math.max(5, Math.round(h));
-
-  // Crisp 1px pixel frame
   ctx.fillStyle = PALETTE.BLACK;
   ctx.fillRect(rx - 1, ry - 1, rw + 2, rh + 2);
-
-  if (id === 'sweden') {
-    // Sweden: Blue (#006AA7) field with Golden-Yellow (#FECC02) Nordic Cross shifted toward hoist
-    ctx.fillStyle = '#006AA7';
-    ctx.fillRect(rx, ry, rw, rh);
-    const thick = Math.max(1, Math.round(rh * 0.24));
-    const vx = rx + Math.max(2, Math.round(rw * 0.30));
-    const hy = ry + Math.floor((rh - thick) / 2);
-    ctx.fillStyle = '#FECC02';
-    ctx.fillRect(rx, hy, rw, thick);
-    ctx.fillRect(vx, ry, thick, rh);
-  } else if (id === 'denmark') {
-    // Denmark (Dannebrog): Crimson Red (#C8102E) field with White (#FFFFFF) Nordic Cross shifted toward hoist
-    ctx.fillStyle = '#C8102E';
-    ctx.fillRect(rx, ry, rw, rh);
-    const thick = Math.max(1, Math.round(rh * 0.24));
-    const vx = rx + Math.max(2, Math.round(rw * 0.30));
-    const hy = ry + Math.floor((rh - thick) / 2);
-    ctx.fillStyle = '#FFFFFF';
-    ctx.fillRect(rx, hy, rw, thick);
-    ctx.fillRect(vx, ry, thick, rh);
-  } else if (id === 'finland') {
-    // Finland: White (#FFFFFF) field with Sea-Blue (#003580) Nordic Cross shifted toward hoist
-    ctx.fillStyle = '#FFFFFF';
-    ctx.fillRect(rx, ry, rw, rh);
-    const thick = Math.max(1, Math.round(rh * 0.25));
-    const vx = rx + Math.max(2, Math.round(rw * 0.30));
-    const hy = ry + Math.floor((rh - thick) / 2);
-    ctx.fillStyle = '#003580';
-    ctx.fillRect(rx, hy, rw, thick);
-    ctx.fillRect(vx, ry, thick, rh);
-  } else if (id === 'poland') {
-    // Poland: 2 equal horizontal bands — Top White (#FFFFFF), Bottom Crimson Red (#DC143C)
-    const topH = Math.floor(rh / 2);
-    ctx.fillStyle = '#FFFFFF';
-    ctx.fillRect(rx, ry, rw, topH);
-    ctx.fillStyle = '#DC143C';
-    ctx.fillRect(rx, ry + topH, rw, rh - topH);
-  } else if (id === 'latvia') {
-    // Latvia: Carmine Maroon (#9E3039) with narrower central White stripe (2:1:2 ratio)
-    ctx.fillStyle = '#9E3039';
-    ctx.fillRect(rx, ry, rw, rh);
-    const midH = Math.max(1, Math.round(rh * 0.22));
-    const midY = ry + Math.floor((rh - midH) / 2);
-    ctx.fillStyle = '#FFFFFF';
-    ctx.fillRect(rx, midY, rw, midH);
-  } else if (id === 'lithuania') {
-    // Lithuania: Yellow (#FDB913), Green (#006A44), Red (#C1272D)
-    const b1 = Math.round(rh / 3);
-    const b2 = Math.round((rh * 2) / 3) - b1;
-    ctx.fillStyle = '#FDB913';
-    ctx.fillRect(rx, ry, rw, b1);
-    ctx.fillStyle = '#006A44';
-    ctx.fillRect(rx, ry + b1, rw, b2);
-    ctx.fillStyle = '#C1272D';
-    ctx.fillRect(rx, ry + b1 + b2, rw, rh - b1 - b2);
-  } else if (id === 'germany') {
-    // Germany: Black (#000000), Red (#DD0000), Gold (#FFCE00)
-    const b1 = Math.round(rh / 3);
-    const b2 = Math.round((rh * 2) / 3) - b1;
-    ctx.fillStyle = '#000000';
-    ctx.fillRect(rx, ry, rw, b1);
-    ctx.fillStyle = '#DD0000';
-    ctx.fillRect(rx, ry + b1, rw, b2);
-    ctx.fillStyle = '#FFCE00';
-    ctx.fillRect(rx, ry + b1 + b2, rw, rh - b1 - b2);
-  } else if (id === 'natural') {
-    // Multi-color Baltic Sea ecosystem emblem (4 quadrants)
-    const hw = Math.floor(rw / 2);
-    const hh = Math.floor(rh / 2);
-    ctx.fillStyle = '#0072CE';
-    ctx.fillRect(rx, ry, hw, hh);
-    ctx.fillStyle = '#FECC02';
-    ctx.fillRect(rx + hw, ry, rw - hw, hh);
-    ctx.fillStyle = '#006A44';
-    ctx.fillRect(rx, ry + hh, hw, rh - hh);
-    ctx.fillStyle = '#DC143C';
-    ctx.fillRect(rx + hw, ry + hh, rw - hw, rh - hh);
-  } else {
-    // Estonia (Sinimustvalge): Blue (#0072CE), Black (#000000), White (#FFFFFF)
-    const b1 = Math.round(rh / 3);
-    const b2 = Math.round((rh * 2) / 3) - b1;
-    ctx.fillStyle = '#0072CE';
-    ctx.fillRect(rx, ry, rw, b1);
-    ctx.fillStyle = '#000000';
-    ctx.fillRect(rx, ry + b1, rw, b2);
-    ctx.fillStyle = '#FFFFFF';
-    ctx.fillRect(rx, ry + b1 + b2, rw, rh - b1 - b2);
+  const sw = Math.floor(rw / cols.length);
+  for (let i = 0; i < cols.length; i++) {
+    ctx.fillStyle = cols[i];
+    const cx = rx + i * sw;
+    const cw = i === cols.length - 1 ? (rx + rw - cx) : sw;
+    ctx.fillRect(cx, ry, cw, rh);
   }
 }
 
 window.PALETTE = PALETTE;
 window.SPRITE_COLORS = SPRITE_COLORS;
-window.BALTIC_SKINS = BALTIC_SKINS;
+window.RARITY_INFO = RARITY_INFO;
+window.FISH_PALETTES = FISH_PALETTES;
 window.FISH_SPRITES = FISH_SPRITES;
 window.UI_SPRITES = UI_SPRITES;
 window.PLAYABLE_SPECIES = PLAYABLE_SPECIES;
 window.WILD_SPECIES = WILD_SPECIES;
 window.drawPixelText = drawPixelText;
 window.getSpriteCanvas = getSpriteCanvas;
-window.drawEstonianFlag = drawEstonianFlag;
-window.drawBalticFlag = drawBalticFlag;
+window.drawPaletteSwatch = drawPaletteSwatch;

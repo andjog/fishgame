@@ -1,5 +1,5 @@
-// LÄÄNEMERI — 8-Bit Chiptune WebAudio Synthesizer
-// Inspired by Estonian Nordic sea melodies (regilaul modal intervals) & retro arcade SFX
+// KALAMÄNG — 8-Bit Chiptune WebAudio Synthesizer
+// Nordic sea chiptune melodies & retro arcade SFX
 
 class RetroAudio {
   constructor() {
@@ -10,6 +10,7 @@ class RetroAudio {
     this.musicTimer = null;
     this.step = 0;
     this.mode = 'menu'; // 'menu', 'sea', 'boss'
+    this.level = 0;     // 0: Baltic Sea, 1: North Sea, 2: Atlantic Ocean
     this.initialized = false;
   }
 
@@ -43,6 +44,10 @@ class RetroAudio {
       this.mode = mode;
       this.step = 0;
     }
+  }
+
+  setLevel(levelIdx) {
+    this.level = Math.max(0, Math.min(2, levelIdx || 0));
   }
 
   playTone(freq, duration, type = 'square', vol = 0.25, slideTo = null, delay = 0) {
@@ -169,6 +174,41 @@ class RetroAudio {
     }
   }
 
+  sfxSealSlam() {
+    this.playTone(125, 0.22, 'triangle', 0.34, 48);
+    this.playNoise(0.20, 0.28, 420);
+    this.playTone(420, 0.12, 'square', 0.14, 180, 0.04);
+  }
+
+  sfxSwordCharge() {
+    this.playTone(320, 0.14, 'sawtooth', 0.26, 880);
+    this.playNoise(0.14, 0.22, 1800);
+  }
+
+  sfxRockBonk() {
+    this.playTone(220, 0.11, 'square', 0.24, 90);
+    this.playNoise(0.11, 0.22, 750);
+  }
+
+  sfxEddySurge() {
+    this.playTone(130, 0.22, 'triangle', 0.22, 260);
+    this.playNoise(0.24, 0.20, 620);
+  }
+
+  sfxLevelClear() {
+    const notes = [392.00, 493.88, 587.33, 783.99, 987.77, 1174.66];
+    notes.forEach((n, i) => {
+      this.playTone(n, 0.13, 'square', 0.24, null, i * 0.08);
+    });
+  }
+
+  sfxUnlock() {
+    const notes = [523.25, 659.25, 783.99, 1046.50];
+    notes.forEach((n, i) => {
+      this.playTone(n, 0.11, 'square', 0.22, null, i * 0.065);
+    });
+  }
+
   startMusicLoop() {
     if (this.musicTimer) clearInterval(this.musicTimer);
     // D Dorian / Aeolian Estonian regilaul-inspired sea chiptune
@@ -183,6 +223,34 @@ class RetroAudio {
       174.61, 0, 261.63, 0, 146.83, 0, 220.00, 0,
       130.81, 0, 196.00, 0, 146.83, 0, 220.00, 0,
       110.00, 0, 164.81, 0, 146.83, 0, 146.83, 0
+    ];
+
+    // Level 2: North Sea windswept E-Dorian nautical shanty melody
+    const northSeaMelody = [
+      329.63, 0, 493.88, 440.00, 392.00, 0, 329.63, 293.66,
+      329.63, 0, 587.33, 493.88, 440.00, 0, 392.00, 0,
+      493.88, 0, 659.25, 587.33, 493.88, 440.00, 392.00, 0,
+      329.63, 293.66, 246.94, 293.66, 329.63, 0, 0, 0
+    ];
+    const northSeaBass = [
+      164.81, 0, 0, 123.47, 164.81, 0, 0, 146.83,
+      130.81, 0, 0, 196.00, 146.83, 0, 123.47, 0,
+      164.81, 0, 0, 196.00, 130.81, 0, 146.83, 0,
+      123.47, 0, 146.83, 0, 164.81, 0, 164.81, 0
+    ];
+
+    // Level 3: Atlantic Ocean sweeping open-sea A-minor pelagic theme
+    const atlanticMelody = [
+      220.00, 261.63, 329.63, 392.00, 329.63, 293.66, 261.63, 0,
+      293.66, 329.63, 392.00, 440.00, 392.00, 329.63, 293.66, 0,
+      440.00, 392.00, 329.63, 293.66, 261.63, 246.94, 220.00, 261.63,
+      293.66, 0, 261.63, 246.94, 220.00, 196.00, 220.00, 0
+    ];
+    const atlanticBass = [
+      110.00, 0, 164.81, 0, 110.00, 0, 164.81, 0,
+      146.83, 0, 220.00, 0, 130.81, 0, 196.00, 0,
+      110.00, 0, 164.81, 0, 98.00, 0, 146.83, 0,
+      130.81, 0, 196.00, 0, 110.00, 0, 110.00, 0
     ];
 
     const menuMelody = [
@@ -213,14 +281,18 @@ class RetroAudio {
         if (menuBass[idx] > 0) this.playTone(menuBass[idx], 0.22, 'square', 0.05);
       } else if (this.mode === 'boss') {
         const idx = this.step % bossMelody.length;
-        if (bossMelody[idx] > 0) this.playTone(bossMelody[idx] * 2, 0.11, 'square', 0.08);
-        if (bossBass[idx] > 0) this.playTone(bossBass[idx], 0.13, 'sawtooth', 0.08);
+        const bossPitch = this.level === 2 ? 1.12 : (this.level === 1 ? 1.06 : 1.0);
+        if (bossMelody[idx] > 0) this.playTone(bossMelody[idx] * 2 * bossPitch, 0.11, 'square', 0.08);
+        if (bossBass[idx] > 0) this.playTone(bossBass[idx] * bossPitch, 0.13, 'sawtooth', 0.08);
         if (idx % 2 === 0) this.playNoise(0.03, 0.05, 1600);
       } else {
-        const idx = this.step % seaMelody.length;
-        if (seaMelody[idx] > 0) this.playTone(seaMelody[idx], 0.14, 'square', 0.065);
-        if (seaBass[idx] > 0) this.playTone(seaBass[idx], 0.18, 'triangle', 0.09);
-        if (idx % 4 === 2) this.playNoise(0.025, 0.03, 2200);
+        const mel = this.level === 1 ? northSeaMelody : (this.level === 2 ? atlanticMelody : seaMelody);
+        const bas = this.level === 1 ? northSeaBass : (this.level === 2 ? atlanticBass : seaBass);
+        const idx = this.step % mel.length;
+        const melWave = this.level === 1 ? 'triangle' : 'square';
+        if (mel[idx] > 0) this.playTone(mel[idx], 0.14, melWave, this.level === 2 ? 0.062 : 0.068);
+        if (bas[idx] > 0) this.playTone(bas[idx], 0.18, 'triangle', 0.09);
+        if (idx % 4 === 2) this.playNoise(0.025, 0.03, this.level === 1 ? 2600 : 2100);
       }
       this.step++;
     }, 185);
