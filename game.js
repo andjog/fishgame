@@ -6,21 +6,21 @@
   const ctx = canvas.getContext('2d');
   ctx.imageSmoothingEnabled = false;
 
-  const VIEW_W = 480;
-  const VIEW_H = 270;
+  let VIEW_W = 480;
+  let VIEW_H = 270;
   const WORLD_W = 1400;
   const WORLD_H = 820;
+  const crtWrap = document.getElementById('crt-wrapper');
 
   const SAVE_KEY = 'laanemeri_baltic_roguelite_v2';
 
-  // Rebalanced Permanent Upgrades Catalog ("Hõbevalge Pühamu")
-  // Meaningful progression curve requiring multiple skillful Baltic dives
+  // Püsivad uuendused ("Hõbevalge Pühamu") — 100% eesti keeles
   const PERM_UPGRADES = [
     {
       id: 'startSize',
       est: 'ALUSKASV',
-      name: 'HATCHLING MASS',
-      desc: '+7% STARTING FISH SIZE',
+      shortDesc: '+7% ALGSUURUS',
+      desc: '+7% SUUREM KALA MÄNGU ALGUSES',
       maxLevel: 5,
       baseCost: 18,
       costMult: 1.85
@@ -28,8 +28,8 @@
     {
       id: 'swimSpeed',
       est: 'TERAVAD UIMED',
-      name: 'SWIFT FINS',
-      desc: '+4% PERMANENT SWIM SPEED',
+      shortDesc: '+4% UJUMISKIIRUS',
+      desc: '+4% PÜSIV UJUMISKIIRUS',
       maxLevel: 5,
       baseCost: 16,
       costMult: 1.80
@@ -37,8 +37,8 @@
     {
       id: 'jawSize',
       est: 'RÖÖVLÕUAD',
-      name: 'PREDATOR JAWS',
-      desc: 'SWALLOW +3% LARGER PREY',
+      shortDesc: '+3% SUUREM SAAK',
+      desc: 'NEELA +3% SUUREMAID KALU',
       maxLevel: 5,
       baseCost: 22,
       costMult: 1.90
@@ -46,8 +46,8 @@
     {
       id: 'hydroDash',
       est: 'SÖÖSTU JÕUD',
-      name: 'HYDRO JET',
-      desc: '-6% DASH CD & +5% LUNGE',
+      shortDesc: '-6% SÖÖSTU AEG',
+      desc: '-6% SÖÖSTU TAASTUMINE & PIKEM HÜPE',
       maxLevel: 5,
       baseCost: 20,
       costMult: 1.85
@@ -55,8 +55,8 @@
     {
       id: 'maxHearts',
       est: 'SOOMUSKILP',
-      name: 'BALTIC SCALES',
-      desc: '+1 MAX HEART FOR ALL PLAYERS',
+      shortDesc: '+1 LISAELU',
+      desc: '+1 PÜSIV MAKSIMAALNE SÜDA',
       maxLevel: 3,
       baseCost: 35,
       costMult: 2.20
@@ -64,8 +64,8 @@
     {
       id: 'growthRate',
       est: 'TOITUMINE',
-      name: 'RAPID GROWTH',
-      desc: '+8% GROWTH FROM PREY',
+      shortDesc: '+8% KIIREM KASV',
+      desc: '+8% KIIREM KASV IGALT SAAGILT',
       maxLevel: 5,
       baseCost: 18,
       costMult: 1.80
@@ -73,8 +73,8 @@
     {
       id: 'magnet',
       est: 'HOOVUSE MAGNET',
-      name: 'PEARL CURRENT',
-      desc: '+20PX PEARL & SHRIMP PULL',
+      shortDesc: '+20PX MAGNET',
+      desc: '+20PX PÄRLITE JA MÜSIIDIDE TÕMME',
       maxLevel: 5,
       baseCost: 15,
       costMult: 1.75
@@ -82,63 +82,56 @@
     {
       id: 'pearlLuck',
       est: 'PÄRLIKÜTT',
-      name: 'BALTIC BOUNTY',
-      desc: '+12% PEARL FIND CHANCE',
+      shortDesc: '+12% PÄRLIÕNN',
+      desc: '+12% SUUREM PÄRLITE LEIDMISE VÕIMALUS',
       maxLevel: 5,
       baseCost: 24,
       costMult: 1.90
     }
   ];
 
-  // Rebalanced In-Run Roguelite Mutations (Drafted after clearing each Depth Wave)
+  // Retkesisesed mutatsioonid (100% eesti keeles)
   const RUN_MUTATIONS = [
     {
       id: 'vortex',
       est: 'KEERISLÕUAD',
-      name: 'VORTEX GULP',
-      desc: 'DASHING GENTLY PULLS SMALLER PREY TOWARD JAWS',
+      desc: 'SÖÖST TÕMBAB VÄIKSEMA SAAGI SUU POOLE',
       apply: (run) => { run.vortexGulp = (run.vortexGulp || 0) + 1; }
     },
     {
       id: 'spiny',
       est: 'OGAUIMED',
-      name: 'SPINY DORSAL',
-      desc: 'PREDATORS TAKE THORN DAMAGE WHEN BITING YOU',
+      desc: 'KISKJAD SAAVAD SIND HAMMUSTADES KAHJU',
       apply: (run) => { run.spinyDorsal = (run.spinyDorsal || 0) + 1; }
     },
     {
       id: 'frenzy',
       est: 'VEREJANU',
-      name: 'FEEDING FRENZY',
-      desc: 'EATING GRANTS +20% SPEED BURST FOR 1.8 SEC',
+      desc: 'SÖÖMINE ANNAB +20% KIIRUST 1.8 SEKUNDIKS',
       apply: (run) => { run.frenzy = (run.frenzy || 0) + 1; }
     },
     {
       id: 'razorTail',
       est: 'HABEMENOAD',
-      name: 'RAZOR FANGS',
-      desc: '+35% DASH TAIL-BITE DAMAGE VS PREDATORS & BOSS',
+      desc: '+35% SÖÖSTU SABAHAMMUSTUSE KAHJU',
       apply: (run) => { run.razorFangs = (run.razorFangs || 0) + 1; }
     },
     {
       id: 'schooling',
-      est: 'KOOLIPARV',
-      name: 'BALTIC SCHOOL',
-      desc: '+10% GROWTH & +8% SPEED FOR ALL PLAYERS',
+      est: 'KALAPARV',
+      desc: '+10% KIIREM KASV & +8% UJUMISKIIRUS',
       apply: (run) => { run.schooling = (run.schooling || 0) + 1; }
     },
     {
       id: 'shockwave',
       est: 'HÜDROLAINE',
-      name: 'SONIC DASH',
-      desc: 'DASH RELEASES A BRIEF STUNNING PRESSURE RING',
+      desc: 'SÖÖST TEKITAB UIMASTAVA RÕHULAINE',
       apply: (run) => { run.shockwave = (run.shockwave || 0) + 1; }
     },
     {
       id: 'feastHeal',
       est: 'TURSAMAKS',
-      name: 'DEEP VITALITY',
-      desc: 'RESTORE 2 HEARTS NOW TO ALL LIVING PLAYERS',
+      desc: 'TAASTAB KOHE +2 SÜDANT',
       apply: (_run, players) => {
         players.forEach(p => {
           if (p.alive) p.hp = Math.min(p.maxHp, p.hp + 2);
@@ -148,8 +141,7 @@
     {
       id: 'pearlBurst',
       est: 'MEREVAIK',
-      name: 'AMBER LUSTRE',
-      desc: '+4 PEARLS NOW & +20% PEARL DROP CHANCE THIS RUN',
+      desc: '+4 PÄRLIT KOHE & +20% PÄRLIÕNNE SEL RETKEL',
       apply: (run) => {
         run.pearlChanceBonus = (run.pearlChanceBonus || 0) + 0.20;
         bankRawPearls(4);
@@ -157,15 +149,14 @@
     }
   ];
 
-  // 5-Stage Branching Baltic Sea Progression Graph (Shallows -> Straits -> Mid-Sea -> Deep Basin -> Boss Abyss)
+  // 5-etapiline Läänemere teekonnakaart (100% eesti keeles)
   const ROUTE_STAGES = [
-    // STAGE 1: Entry Shallows
     [
       {
         id: 'parnu',
         stage: 0,
         est: 'PÄRNU LAHT',
-        eng: 'PARNU BAY SHALLOWS',
+        sub: 'MADAL LAHEVESI',
         flagId: 'estonia',
         depth: '5M',
         quota: 145,
@@ -180,7 +171,7 @@
         pearlWaveMult: 1.0,
         entryHeal: 0,
         entryPearls: 0,
-        bonusDesc: 'CALM SHALLOWS * PLENTIFUL KELP COVER',
+        bonusDesc: 'RAHULIK MADALIK * ROHKELT VETIKAPEIDIKUID',
         topCol: '#0072CE',
         midCol: '#004A8F',
         botCol: '#001D3D',
@@ -190,13 +181,12 @@
         next: [0, 1]
       }
     ],
-    // STAGE 2: Coastal Branch (Safe Kelp Archipelago vs High-Pearl Gulf)
     [
       {
         id: 'vainameri',
         stage: 1,
         est: 'VÄINAMERI',
-        eng: 'VAINAMERI KELP STRAIT',
+        sub: 'SAARTE VAHELINE VÄIN',
         flagId: 'estonia',
         depth: '14M',
         quota: 235,
@@ -211,7 +201,7 @@
         pearlWaveMult: 1.0,
         entryHeal: 1,
         entryPearls: 0,
-        bonusDesc: 'SHELTERED KELP (+1 HEART ON ARRIVAL)',
+        bonusDesc: 'KAITSTUD VETIKAD (+1 SÜDA SAABUDES)',
         topCol: '#0062B8',
         midCol: '#003C78',
         botCol: '#001630',
@@ -224,7 +214,7 @@
         id: 'riga',
         stage: 1,
         est: 'LIIVI LAHT',
-        eng: 'GULF OF RIGA SHOALS',
+        sub: 'PÄRLIMADALIK',
         flagId: 'latvia',
         depth: '20M',
         quota: 255,
@@ -239,7 +229,7 @@
         pearlWaveMult: 1.35,
         entryHeal: 0,
         entryPearls: 2,
-        bonusDesc: 'RISKY SHOALS (+2 PEARLS & +35% PEARL DROPS)',
+        bonusDesc: 'OHTLIK MADALIK (+2 PÄRLIT & +35% PÄRLISAAGIST)',
         topCol: '#00529E',
         midCol: '#002E5D',
         botCol: '#001126',
@@ -249,13 +239,12 @@
         next: [1, 2]
       }
     ],
-    // STAGE 3: Mid-Baltic Crossing (3 Distinct Tactical Branches!)
     [
       {
         id: 'finland_gulf',
         stage: 2,
         est: 'SOOME LAHT',
-        eng: 'GULF OF FINLAND SILL',
+        sub: 'JÄINE HOOVUS',
         flagId: 'finland',
         depth: '34M',
         quota: 350,
@@ -270,7 +259,7 @@
         pearlWaveMult: 1.10,
         entryHeal: 2,
         entryPearls: 0,
-        bonusDesc: 'COLD OXYGEN SPRING (+2 HEARTS ON ARRIVAL)',
+        bonusDesc: 'HAPNIKURIKAS VESI (+2 SÜDANT SAABUDES)',
         topCol: '#004385',
         midCol: '#00244A',
         botCol: '#040D1C',
@@ -283,7 +272,7 @@
         id: 'saaremaa',
         stage: 2,
         est: 'SAAREMAA RIFF',
-        eng: 'SAAREMAA WRECK REEF',
+        sub: 'VRAGIRAHU',
         flagId: 'estonia',
         depth: '38M',
         quota: 370,
@@ -298,7 +287,7 @@
         pearlWaveMult: 1.20,
         entryHeal: 1,
         entryPearls: 3,
-        bonusDesc: 'SUNKEN WRECKS (+3 PEARLS & +1 HEART)',
+        bonusDesc: 'UPPUNUD LAEVAD (+3 PÄRLIT & +1 SÜDA)',
         topCol: '#003B73',
         midCol: '#001D38',
         botCol: '#050B14',
@@ -311,7 +300,7 @@
         id: 'curonian',
         stage: 2,
         est: 'KURA SÜGAVIK',
-        eng: 'CURONIAN AMBER DROP',
+        sub: 'MEREVAIGU NÕLV',
         flagId: 'lithuania',
         depth: '44M',
         quota: 390,
@@ -326,7 +315,7 @@
         pearlWaveMult: 1.50,
         entryHeal: 0,
         entryPearls: 3,
-        bonusDesc: 'PIKE HUNTING GROUNDS (+3 PEARLS & +50% DROPS)',
+        bonusDesc: 'HAUGIDE JAHIMAA (+3 PÄRLIT & +50% PÄRLISAAGIST)',
         topCol: '#003566',
         midCol: '#001933',
         botCol: '#030811',
@@ -336,13 +325,12 @@
         next: [1]
       }
     ],
-    // STAGE 4: Deep Pelagic Waters (Salmon & Heavy Currents)
     [
       {
         id: 'aland',
         stage: 3,
         est: 'AHVENAMAA SÜVIK',
-        eng: 'ALAND PELAGIC DEEP',
+        sub: 'AVAMERE HOOVUS',
         flagId: 'sweden',
         depth: '62M',
         quota: 480,
@@ -357,7 +345,7 @@
         pearlWaveMult: 1.20,
         entryHeal: 2,
         entryPearls: 2,
-        bonusDesc: 'STRONG CURRENTS (+2 HEARTS & +2 PEARLS)',
+        bonusDesc: 'TUGEV HOOVUS (+2 SÜDANT & +2 PÄRLIT)',
         topCol: '#002B54',
         midCol: '#00152B',
         botCol: '#02060D',
@@ -370,7 +358,7 @@
         id: 'gdansk',
         stage: 3,
         est: 'GDANSKI NÕGU',
-        eng: 'GDANSK ABYSSAL BASIN',
+        sub: 'SÜVAMERE NÕGU',
         flagId: 'poland',
         depth: '70M',
         quota: 510,
@@ -385,7 +373,7 @@
         pearlWaveMult: 1.65,
         entryHeal: 0,
         entryPearls: 5,
-        bonusDesc: 'APEX GAUNTLET (+5 PEARLS & +65% PEARL DROPS)',
+        bonusDesc: 'TIPPKISKJATE ALA (+5 PÄRLIT & +65% PÄRLISAAGIST)',
         topCol: '#002447',
         midCol: '#050F1E',
         botCol: '#010308',
@@ -395,13 +383,12 @@
         next: [0]
       }
     ],
-    // STAGE 5: Final Boss Convergence
     [
       {
         id: 'gotland',
         stage: 4,
         est: 'GOTLANDI SÜGAVIK',
-        eng: 'GOTLAND TRENCH BOSS',
+        sub: 'SÜVIKU PÕHI',
         flagId: 'sweden',
         depth: '95M',
         quota: 620,
@@ -417,7 +404,7 @@
         entryHeal: 1,
         entryPearls: 0,
         isBossWave: true,
-        bonusDesc: 'LAIR OF HIIDTUUR (GIANT BALTIC STURGEON BOSS!)',
+        bonusDesc: 'HIIDTUURA KOOBAS (SÜVIKU VALITSEJA!)',
         topCol: '#001E3C',
         midCol: '#050D1A',
         botCol: '#000000',
@@ -429,7 +416,7 @@
     ]
   ];
 
-  const PLAYER_LABELS = ['P1', 'P2', 'P3'];
+  const PLAYER_LABELS = ['M1', 'M2', 'M3'];
 
   // Persistent Save State
   let saveData = loadSave();
@@ -478,7 +465,50 @@
   const keys = {};
   const justPressed = {};
   const mouse = { x: VIEW_W / 2, y: VIEW_H / 2, down: false, clicked: false };
-  let isTouchDevice = !!(window.matchMedia && window.matchMedia('(pointer: coarse)').matches && window.innerWidth <= 1024);
+  let isTouchDevice = !!(window.matchMedia && window.matchMedia('(pointer: coarse)').matches && Math.min(window.innerWidth, window.innerHeight) <= 960);
+  let isMobileUI = false;
+  let isRotatedLandscape = false;
+  let shrinePage = 0;
+  let codexPage = 0;
+
+  function syncViewport() {
+    const coarse = !!(window.matchMedia && window.matchMedia('(pointer: coarse)').matches);
+    const smallSide = Math.min(window.innerWidth, window.innerHeight);
+    isMobileUI = isTouchDevice || (coarse && smallSide <= 960) || smallSide <= 560 || window.innerWidth <= 820;
+
+    if (isMobileUI) {
+      const w = Math.max(1, window.innerWidth);
+      const h = Math.max(1, window.innerHeight);
+      // Mobiilis sunnitud rõhtpaigutus (landscape) — isegi kui telefon on püstiasendis lukus!
+      isRotatedLandscape = h > w;
+      if (crtWrap) {
+        crtWrap.classList.add('mobile-full');
+        crtWrap.classList.toggle('force-landscape', isRotatedLandscape);
+      }
+      const landW = Math.max(w, h);
+      const landH = Math.min(w, h);
+      const shortSide = 184;
+      VIEW_H = shortSide;
+      VIEW_W = Math.max(280, Math.min(430, Math.round((landW / landH) * shortSide)));
+    } else {
+      isRotatedLandscape = false;
+      if (crtWrap) {
+        crtWrap.classList.remove('mobile-full');
+        crtWrap.classList.remove('force-landscape');
+      }
+      VIEW_W = 480;
+      VIEW_H = 270;
+    }
+
+    if (canvas.width !== VIEW_W || canvas.height !== VIEW_H) {
+      canvas.width = VIEW_W;
+      canvas.height = VIEW_H;
+      ctx.imageSmoothingEnabled = false;
+    }
+  }
+
+  window.addEventListener('resize', syncViewport);
+  window.addEventListener('orientationchange', () => setTimeout(syncViewport, 60));
   const touchJoy = {
     active: false,
     id: null,
@@ -497,6 +527,12 @@
 
   function clientToView(clientX, clientY) {
     const rect = canvas.getBoundingClientRect();
+    if (isRotatedLandscape) {
+      return {
+        x: ((clientY - rect.top) / Math.max(1, rect.height)) * VIEW_W,
+        y: ((rect.right - clientX) / Math.max(1, rect.width)) * VIEW_H
+      };
+    }
     return {
       x: ((clientX - rect.left) / Math.max(1, rect.width)) * VIEW_W,
       y: ((clientY - rect.top) / Math.max(1, rect.height)) * VIEW_H
@@ -505,7 +541,10 @@
 
   window.addEventListener('keydown', (e) => {
     window.audio.init();
-    isTouchDevice = false;
+    if (window.innerWidth > 900) {
+      isTouchDevice = false;
+      syncViewport();
+    }
     const code = e.code;
     if (!keys[code]) justPressed[code] = true;
     keys[code] = true;
@@ -552,7 +591,11 @@
   canvas.addEventListener('touchstart', (e) => {
     e.preventDefault();
     isTouchDevice = true;
+    syncViewport();
     window.audio.init();
+    if (window.screen && window.screen.orientation && window.screen.orientation.lock) {
+      window.screen.orientation.lock('landscape').catch(() => {});
+    }
 
     if (state !== 'playing' || showMapOverlay) {
       const t = e.changedTouches[0];
@@ -570,26 +613,14 @@
       return;
     }
 
-    // Active Gameplay Multi-Touch (Single-Player Virtual Controls)
+    // Active Gameplay Multi-Touch (Responsive to Portrait & Landscape VIEW_W x VIEW_H!)
     for (let i = 0; i < e.changedTouches.length; i++) {
       const t = e.changedTouches[i];
       const pt = clientToView(t.clientX, t.clientY);
 
-      // Top HUD Touch Zones: [MAP] (x:268..334), [MUTE] (x:418..453), [EXIT] (x:454..480)
+      // Top HUD Touch Zones: [MAP] (center), [EXIT] (top-right)
       if (pt.y <= 28) {
-        if (pt.x >= 268 && pt.x <= 334) {
-          showMapOverlay = true;
-          touchJoy.active = false;
-          touchJoy.dx = 0;
-          touchJoy.dy = 0;
-          window.audio.sfxClick();
-          continue;
-        }
-        if (pt.x >= 418 && pt.x <= 453) {
-          window.audio.toggleMute();
-          continue;
-        }
-        if (pt.x > 453) {
+        if (pt.x > VIEW_W - 28) {
           touchJoy.active = false;
           touchJoy.dx = 0;
           touchJoy.dy = 0;
@@ -598,20 +629,28 @@
           window.audio.sfxClick();
           continue;
         }
+        if (pt.x >= VIEW_W * 0.36 && pt.x <= VIEW_W - 28) {
+          showMapOverlay = true;
+          touchJoy.active = false;
+          touchJoy.dx = 0;
+          touchJoy.dy = 0;
+          window.audio.sfxClick();
+          continue;
+        }
       }
 
       // Bottom-Right Hydro-Dash Button Zone
-      if (pt.x >= 372 && pt.y >= 164) {
+      if (pt.x >= VIEW_W - 76 && pt.y >= VIEW_H - 74) {
         touchJoy.dashPressed = true;
         touchJoy.dashHeld = true;
         touchJoy.dashId = t.identifier;
         continue;
       }
 
-      // Left / Center-Left Floating Virtual Joystick Zone
-      if (!touchJoy.active && pt.x < 330 && pt.y > 28) {
-        const ax = Math.max(38, Math.min(240, pt.x));
-        const ay = Math.max(64, Math.min(234, pt.y));
+      // Floating Virtual Joystick Zone (Left / Anywhere outside Dash)
+      if (!touchJoy.active && pt.y > 28) {
+        const ax = Math.max(32, Math.min(Math.max(40, VIEW_W - 84), pt.x));
+        const ay = Math.max(58, Math.min(VIEW_H - 32, pt.y));
         touchJoy.active = true;
         touchJoy.id = t.identifier;
         touchJoy.startX = ax;
@@ -930,7 +969,7 @@
     cam.y = WORLD_H * 0.48 - VIEW_H / 2;
 
     if (zone.entryPearls > 0 || zone.entryHeal > 0) {
-      const bonusMsg = zone.entryPearls > 0 ? `ROUTE BONUS +${zone.entryPearls} PEARLS!` : `SPRING +${zone.entryHeal} HP!`;
+      const bonusMsg = zone.entryPearls > 0 ? `BOONUS +${zone.entryPearls} PÄRLIT!` : `+${zone.entryHeal} ELU!`;
       addFloatText(WORLD_W / 2, WORLD_H * 0.42, bonusMsg, PALETTE.SWE_GOLD);
     }
 
@@ -1311,7 +1350,7 @@
           p.invuln = 1.8;
           window.audio.sfxRevive();
           spawnParticles(p.x, p.y, 16, [PALETTE.WHITE, PALETTE.ICE_BLUE, PALETTE.BLUE], 75);
-          addFloatText(p.x, p.y - 14, `${PLAYER_LABELS[p.index]} REVIVED!`, PALETTE.WHITE);
+          addFloatText(p.x, p.y - 14, `${PLAYER_LABELS[p.index]} PÄÄSTETUD!`, PALETTE.WHITE);
         }
         return;
       }
@@ -1755,7 +1794,7 @@
             if (newTier > oldTier) {
               p.tier = newTier;
               window.audio.sfxGrowTier();
-              addFloatText(p.x, p.y - p.size * 0.5 - 8, 'SIZE UP!', PALETTE.SWE_GOLD);
+              addFloatText(p.x, p.y - p.size * 0.5 - 8, 'KASVASID!', PALETTE.SWE_GOLD);
             } else {
               window.audio.sfxEat(wf.size / p.size);
             }
@@ -1764,10 +1803,9 @@
               p.frenzyTimer = 1.8;
             }
 
-            // Every 22 prey eaten restores 1 Heart
             if (p.eatenCount % 22 === 0 && p.hp < p.maxHp) {
               p.hp++;
-              addFloatText(p.x, p.y - 12, '+1 HEART', PALETTE.WHITE);
+              addFloatText(p.x, p.y - 12, '+1 SÜDA', PALETTE.WHITE);
             }
 
             run.waveProgress += wf.species.xp;
@@ -1797,7 +1835,7 @@
               window.audio.sfxBiteTail();
               cam.shake = 3.5;
               spawnParticles(wf.x, wf.y, 12, [PALETTE.WHITE, PALETTE.SWE_GOLD, PALETTE.CRIMSON], 80);
-              addFloatText(wf.x, wf.y - 10, 'TAIL BITE!', PALETTE.SWE_GOLD);
+              addFloatText(wf.x, wf.y - 10, 'SABAHAMMUSTUS!', PALETTE.SWE_GOLD);
 
               if (wf.hp <= 0) {
                 eatenOrKilled = true;
@@ -1810,20 +1848,17 @@
                 window.audio.sfxGrowTier();
                 if (wf.isBoss) {
                   run.bossDefeated = true;
-                  addFloatText(wf.x, wf.y - 16, 'STURGEON DEFEATED!', PALETTE.SWE_GOLD);
+                  addFloatText(wf.x, wf.y - 16, 'HIIDTUUR ALISTATUD!', PALETTE.SWE_GOLD);
                 }
                 break;
               }
             } else if (p.invuln <= 0 && wf.stunTimer <= 0) {
-              // MAULED BY LARGER PREDATOR!
-              // Only true giants (>= 1.85x player size) or Boss lunges deal 2 HEARTS; rival predators deal 1 HEART!
               const isCrushingBite = (wf.isBoss && wf.lungeTimer > 0) || wf.size >= p.size * 1.85;
               const dmg = isCrushingBite ? 2 : 1;
 
               p.hp = Math.max(0, p.hp - dmg);
               p.dashTimer = 0;
               p.invuln = 1.35;
-              // After landing a bite, non-boss predators are satisfied & peel off briefly so they don't camp you!
               if (!wf.isBoss) {
                 wf.giveUpTimer = 2.6;
                 wf.chaseTime = 0;
@@ -1834,9 +1869,8 @@
               cam.shake = isCrushingBite ? 7.0 : 4.8;
               window.audio.sfxHurt();
               spawnParticles(p.x, p.y, 16, [PALETTE.CRIMSON, PALETTE.WHITE, PALETTE.BLACK], 95);
-              addFloatText(p.x, p.y - 12, isCrushingBite ? 'CRUSH! -2 HP' : 'BITTEN! -1 HP', PALETTE.CORAL);
+              addFloatText(p.x, p.y - 12, isCrushingBite ? 'PURUSTUS! -2 ELU' : 'HAMMUSTUS! -1 ELU', PALETTE.CORAL);
 
-              // Spiny Dorsal thorn damage
               if (run.spinyDorsal) {
                 wf.hp -= run.spinyDorsal * 0.75;
                 wf.hurtFlash = 0.22;
@@ -1850,7 +1884,7 @@
                 p.alive = false;
                 p.reviveProgress = 0;
                 window.audio.sfxDeath();
-                addFloatText(p.x, p.y - 22, `${PLAYER_LABELS[p.index]} DEVOURED!`, PALETTE.WHITE);
+                addFloatText(p.x, p.y - 22, isMobileUI ? 'SIND SÖÖDI ÄRA!' : `${PLAYER_LABELS[p.index]} SÖÖDI ÄRA!`, PALETTE.WHITE);
               }
               break;
             }
@@ -1879,7 +1913,7 @@
           picked = true;
           bankRawPearls(1);
           window.audio.sfxPearl();
-          addFloatText(pr.x, pr.y - 6, '+1 PEARL', PALETTE.ICE_BLUE);
+          addFloatText(pr.x, pr.y - 6, '+1 PÄRL', PALETTE.ICE_BLUE);
           break;
         } else if (d < pullRadius) {
           pr.vx += ((p.x - pr.x) / d) * 235 * dt;
@@ -1993,28 +2027,30 @@
     const cx = Math.round(cam.x) + sx;
     const cy = Math.round(cam.y) + sy;
 
-    // Pixel Dithered Baltic Depth Gradient
+    // Pixel Dithered Baltic Depth Gradient (Adapts to Portrait, Landscape & Desktop!)
+    const band1H = Math.round(VIEW_H * 0.33);
+    const band2H = Math.round(VIEW_H * 0.35);
     ctx.fillStyle = zone.topCol;
-    ctx.fillRect(0, 0, VIEW_W, 88);
+    ctx.fillRect(0, 0, VIEW_W, band1H);
     ctx.fillStyle = zone.midCol;
-    ctx.fillRect(0, 88, VIEW_W, 96);
+    ctx.fillRect(0, band1H, VIEW_W, band2H);
     ctx.fillStyle = zone.botCol;
-    ctx.fillRect(0, 184, VIEW_W, VIEW_H - 184);
+    ctx.fillRect(0, band1H + band2H, VIEW_W, VIEW_H - band1H - band2H);
 
     // Sunrays in upper water
     if (cy < 180) {
       ctx.fillStyle = 'rgba(138, 200, 255, 0.06)';
       for (let i = 0; i < 5; i++) {
         const rx = ((i * 115 - Math.round(cx * 0.25)) % (VIEW_W + 80)) - 40;
-        ctx.fillRect(rx, 0, 22, 135);
+        ctx.fillRect(rx, 0, 22, Math.round(VIEW_H * 0.5));
       }
     }
 
     for (let x = 0; x < VIEW_W; x += 4) {
       ctx.fillStyle = zone.midCol;
-      ctx.fillRect(x + ((x / 4) % 2) * 2, 84, 2, 4);
+      ctx.fillRect(x + ((x / 4) % 2) * 2, band1H - 4, 2, 4);
       ctx.fillStyle = zone.botCol;
-      ctx.fillRect(x + ((x / 4) % 2) * 2, 180, 2, 4);
+      ctx.fillRect(x + ((x / 4) % 2) * 2, band1H + band2H - 4, 2, 4);
     }
 
     // Surface Baltic Waves
@@ -2225,7 +2261,7 @@
         ctx.strokeRect(px - 8.5, py - 8.5, 17, 17);
         const skull = getSpriteCanvas('ui_skull', UI_SPRITES.skull);
         ctx.drawImage(skull, px - 4, py - 4);
-        drawPixelText(ctx, `${PLAYER_LABELS[p.index]} HELP`, px, py - 20, 1, PALETTE.WHITE, 'center');
+        drawPixelText(ctx, `${PLAYER_LABELS[p.index]} APPI!`, px, py - 20, 1, PALETTE.WHITE, 'center');
         if (p.reviveProgress > 0) {
           ctx.fillStyle = PALETTE.BLACK;
           ctx.fillRect(px - 12, py + 13, 24, 4);
@@ -2246,8 +2282,8 @@
 
       const labelY = py - Math.round(drawSize * 0.34) - 9;
       if (p.hidden) {
-        drawPixelText(ctx, 'HIDE', px, labelY, 1, PALETTE.MOSS_GREEN, 'center');
-      } else if (playerCount > 1 || run.bannerTimer > 0) {
+        drawPixelText(ctx, 'PEIDUS', px, labelY, 1, PALETTE.MOSS_GREEN, 'center');
+      } else if (!isMobileUI && (playerCount > 1 || run.bannerTimer > 0)) {
         drawPixelText(ctx, PLAYER_LABELS[p.index], px, labelY, 1, p.skin.badge, 'center');
       }
 
@@ -2287,104 +2323,145 @@
 
     renderHUD(zone);
 
-    if (isTouchDevice && playerCount === 1 && !showMapOverlay) {
+    if ((isTouchDevice || isMobileUI) && playerCount === 1 && !showMapOverlay) {
       renderTouchControls();
     }
 
     if (showMapOverlay) {
-      ctx.fillStyle = 'rgba(0, 5, 14, 0.86)';
+      ctx.fillStyle = 'rgba(0, 5, 14, 0.90)';
       ctx.fillRect(0, 0, VIEW_W, VIEW_H);
-      drawPanel(16, 12, 448, 26, PALETTE.BLACK, PALETTE.WHITE, PALETTE.BLUE);
-      drawEstonianFlag(ctx, 24, 17, 18, 5);
-      drawPixelText(ctx, `EXPEDITION ROUTE MAP - STAGE ${(run.stageIndex || 0) + 1}/5`, VIEW_W / 2, 21, 1, PALETTE.WHITE, 'center');
-      drawBalticRouteGraph(false);
-      drawPanel(80, 232, 320, 26, PALETTE.BLUE, PALETTE.WHITE, PALETTE.BLACK);
-      drawPixelText(ctx, isTouchDevice ? 'TAP ANYWHERE TO RESUME SWIMMING' : '[TAB / SPACE] RESUME SWIMMING', VIEW_W / 2, 242, 1, PALETTE.WHITE, 'center');
+      drawPanel(8, 8, VIEW_W - 16, 24, PALETTE.BLACK, PALETTE.WHITE, PALETTE.BLUE);
+      drawPixelText(ctx, `TEEKONNAKAART - ETAPP ${(run.stageIndex || 0) + 1}/5`, VIEW_W / 2, 17, 1, PALETTE.WHITE, 'center');
+      drawBalticRouteGraph(false, 8, 36, VIEW_W - 16, VIEW_H - 72);
+      drawPanel(12, VIEW_H - 32, VIEW_W - 24, 24, PALETTE.BLUE, PALETTE.WHITE, PALETTE.BLACK);
+      drawPixelText(ctx, isMobileUI ? 'PUUDUTA JÄTKAMISEKS' : '[TAB / TÜHIK] JÄTKA UJUMIST', VIEW_W / 2, VIEW_H - 23, 1, PALETTE.WHITE, 'center');
     }
   }
 
-  // Crisp Retro Pixel Virtual Joystick & Hydro-Dash Button for Single-Player Mobile
+  // Puutetundlik juhtkang ja sööstunupp mobiilile (sunnitud rõhtpaigutus)
   function renderTouchControls() {
     const p1 = players[0];
     if (!p1) return;
 
-    // 1. Virtual Thumbstick (Left)
-    const jx = Math.round(touchJoy.active ? touchJoy.startX : 58);
-    const jy = Math.round(touchJoy.active ? touchJoy.startY : 216);
+    const jx = Math.round(touchJoy.active ? touchJoy.startX : 38);
+    const jy = Math.round(touchJoy.active ? touchJoy.startY : VIEW_H - 38);
     const nx = Math.round(touchJoy.active ? touchJoy.curX : jx);
     const ny = Math.round(touchJoy.active ? touchJoy.curY : jy);
 
     ctx.save();
-    ctx.globalAlpha = touchJoy.active ? 0.72 : 0.34;
+    ctx.globalAlpha = touchJoy.active ? 0.72 : 0.36;
     ctx.fillStyle = PALETTE.ABYSS;
-    ctx.fillRect(jx - 26, jy - 26, 52, 52);
+    ctx.fillRect(jx - 24, jy - 24, 48, 48);
     ctx.strokeStyle = PALETTE.BLUE;
     ctx.lineWidth = 2;
-    ctx.strokeRect(jx - 26, jy - 26, 52, 52);
-    // Directional guide ticks
+    ctx.strokeRect(jx - 24, jy - 24, 48, 48);
     ctx.fillStyle = PALETTE.ICE_BLUE;
-    ctx.fillRect(jx - 1, jy - 22, 2, 4);
-    ctx.fillRect(jx - 1, jy + 18, 2, 4);
-    ctx.fillRect(jx - 22, jy - 1, 4, 2);
-    ctx.fillRect(jx + 18, jy - 1, 4, 2);
+    ctx.fillRect(jx - 1, jy - 20, 2, 4);
+    ctx.fillRect(jx - 1, jy + 16, 2, 4);
+    ctx.fillRect(jx - 20, jy - 1, 4, 2);
+    ctx.fillRect(jx + 16, jy - 1, 4, 2);
 
-    // Thumbstick Nub
     ctx.fillStyle = PALETTE.BLUE;
-    ctx.fillRect(nx - 10, ny - 10, 20, 20);
+    ctx.fillRect(nx - 9, ny - 9, 18, 18);
     ctx.strokeStyle = PALETTE.WHITE;
     ctx.lineWidth = 1;
-    ctx.strokeRect(nx - 9.5, ny - 9.5, 19, 19);
-    if (!touchJoy.active) {
-      drawPixelText(ctx, 'MOVE', jx, jy + 30, 1, PALETTE.ICE_BLUE, 'center');
-    }
+    ctx.strokeRect(nx - 8.5, ny - 8.5, 17, 17);
     ctx.restore();
 
-    // 2. Hydro-Dash Action Button (Bottom-Right)
-    const dx = 426;
-    const dy = 216;
-    const bw = 54;
-    const bh = 46;
-    const bx = dx - bw / 2;
-    const by = dy - bh / 2;
+    const bw = 50;
+    const bh = 42;
+    const bx = VIEW_W - bw - 8;
+    const by = VIEW_H - bh - 8;
+    const dx = bx + bw / 2;
+    const dy = by + bh / 2;
     const ready = p1.dashCd <= 0;
     const cdRatio = ready ? 1 : Math.max(0, 1 - p1.dashCd / p1.dashMaxCd);
 
     ctx.save();
-    ctx.globalAlpha = touchJoy.dashHeld ? 0.92 : (ready ? 0.72 : 0.48);
+    ctx.globalAlpha = touchJoy.dashHeld ? 0.92 : (ready ? 0.78 : 0.50);
     ctx.fillStyle = PALETTE.BLACK;
     ctx.fillRect(bx, by, bw, bh);
-    // Cooldown fill rising from bottom
     const fillH = Math.round((bh - 4) * cdRatio);
     ctx.fillStyle = ready ? PALETTE.BLUE : PALETTE.DARK_NAVY;
     ctx.fillRect(bx + 2, by + bh - 2 - fillH, bw - 4, fillH);
     ctx.strokeStyle = ready ? PALETTE.WHITE : PALETTE.ICE_BLUE;
     ctx.lineWidth = ready ? 2 : 1;
     ctx.strokeRect(bx + 0.5, by + 0.5, bw - 1, bh - 1);
-    drawPixelText(ctx, 'DASH', dx, dy - 3, 1, PALETTE.WHITE, 'center');
+    drawPixelText(ctx, 'SÖÖST', dx, dy - 3, 1, PALETTE.WHITE, 'center');
     ctx.restore();
   }
 
   function renderHUD(zone) {
-    ctx.fillStyle = 'rgba(0, 0, 0, 0.84)';
+    ctx.fillStyle = 'rgba(0, 0, 0, 0.86)';
     ctx.fillRect(0, 0, VIEW_W, 25);
     ctx.fillStyle = PALETTE.BLUE;
     ctx.fillRect(0, 24, VIEW_W, 1);
 
     const heartFull = getSpriteCanvas('ui_hfull', UI_SPRITES.heartFull);
     const heartEmpty = getSpriteCanvas('ui_hempty', UI_SPRITES.heartEmpty);
+    const pearlIcon = getSpriteCanvas('ui_pearl', UI_SPRITES.pearl);
+    const boss = wildFish.find(f => f.isBoss);
 
+    if (isMobileUI) {
+      const p1 = players[0] || { size: 12, hp: 3, maxHp: 3 };
+      drawPixelText(ctx, `${Math.round(p1.size)}SM`, 5, 3, 1, PALETTE.SWE_GOLD);
+      const shownHearts = Math.min(6, p1.maxHp);
+      for (let h = 0; h < shownHearts; h++) {
+        ctx.drawImage(h < p1.hp ? heartFull : heartEmpty, 5 + h * 10, 13);
+      }
+
+      const midX = Math.round(VIEW_W * 0.50);
+      const barW = Math.max(64, Math.min(110, VIEW_W - 140));
+      const barX = Math.round(midX - barW / 2);
+      if (zone.isBossWave && boss) {
+        drawPixelText(ctx, 'HIIDTUUR - KAART', midX, 3, 1, PALETTE.SWE_GOLD, 'center');
+        ctx.fillStyle = PALETTE.BLACK;
+        ctx.fillRect(barX, 13, barW, 7);
+        ctx.strokeStyle = PALETTE.WHITE;
+        ctx.strokeRect(barX + 0.5, 13.5, barW - 1, 6);
+        const hpRatio = Math.max(0, boss.hp / boss.maxHp);
+        ctx.fillStyle = PALETTE.CRIMSON;
+        ctx.fillRect(barX + 2, 15, Math.round((barW - 4) * hpRatio), 3);
+      } else {
+        const quota = zone.quota * (1 + run.loopCount * 0.50);
+        const pct = Math.min(1, run.waveProgress / quota);
+        drawPixelText(ctx, `ETAPP ${(run.stageIndex || 0) + 1}/5 - KAART`, midX, 3, 1, PALETTE.ICE_BLUE, 'center');
+        ctx.fillStyle = PALETTE.BLACK;
+        ctx.fillRect(barX, 13, barW, 7);
+        ctx.strokeStyle = PALETTE.BLUE;
+        ctx.strokeRect(barX + 0.5, 13.5, barW - 1, 6);
+        ctx.fillStyle = PALETTE.WHITE;
+        ctx.fillRect(barX + 2, 15, Math.round((barW - 4) * pct), 3);
+      }
+
+      ctx.drawImage(pearlIcon, VIEW_W - 56, 3);
+      drawPixelText(ctx, `${saveData.pearls}`, VIEW_W - 44, 5, 1, PALETTE.WHITE);
+      drawPanel(VIEW_W - 22, 3, 19, 19, PALETTE.DARK_NAVY, PALETTE.WHITE, PALETTE.BLACK);
+      drawPixelText(ctx, 'X', VIEW_W - 12, 9, 1, PALETTE.WHITE, 'center');
+
+      if (run.bannerTimer > 0) {
+        const bw = Math.min(236, VIEW_W - 16);
+        const bx = Math.round((VIEW_W - bw) / 2);
+        drawPanel(bx, 32, bw, 36, PALETTE.BLACK, PALETTE.WHITE, PALETTE.BLUE);
+        drawBalticFlag(ctx, zone.flagId || 'estonia', bx + 8, 38, 14, 10);
+        drawPixelText(ctx, `${zone.est} (${zone.depth})`, VIEW_W / 2 + 6, 40, 1, PALETTE.WHITE, 'center');
+        drawPixelText(ctx, `ETAPP ${(run.stageIndex || 0) + 1}/5   OHT: ${'*'.repeat(zone.danger)}`, VIEW_W / 2, 54, 1, PALETTE.SWE_GOLD, 'center');
+      }
+      return;
+    }
+
+    // Arvuti 1-3 mängija ülariba
     players.forEach((p, idx) => {
       const hx = 5 + idx * 92;
-      drawPixelText(ctx, `${PLAYER_LABELS[idx]}:${Math.round(p.size)}CM`, hx, 3, 1, p.skin.badge);
+      drawPixelText(ctx, `${PLAYER_LABELS[idx]}:${Math.round(p.size)}SM`, hx, 3, 1, p.skin.badge);
       const shownHearts = Math.min(7, p.maxHp);
       for (let h = 0; h < shownHearts; h++) {
         ctx.drawImage(h < p.hp ? heartFull : heartEmpty, hx + h * 9, 13);
       }
     });
 
-    // Mini 5-Stage Progression Path Track in Top HUD ([1]-[2]-[3]-[4]-[B])
-    const trackX = 282;
-    drawPixelText(ctx, isTouchDevice ? 'TAP:MAP' : '[TAB]MAP', trackX + 20, 3, 1, PALETTE.SILVER, 'center');
+    const trackX = 280;
+    drawPixelText(ctx, '[TAB]KAART', trackX + 22, 3, 1, PALETTE.SILVER, 'center');
     for (let st = 0; st < ROUTE_STAGES.length; st++) {
       const nx = trackX + st * 10;
       const ny = 14;
@@ -2406,11 +2483,10 @@
       }
     }
 
-    const barX = 336;
-    const barW = 82;
-    const boss = wildFish.find(f => f.isBoss);
+    const barX = 338;
+    const barW = 80;
     if (zone.isBossWave && boss) {
-      drawPixelText(ctx, 'BOSS STURGEON', barX + barW / 2, 3, 1, PALETTE.SWE_GOLD, 'center');
+      drawPixelText(ctx, 'HIIDTUUR', barX + barW / 2, 3, 1, PALETTE.SWE_GOLD, 'center');
       ctx.fillStyle = PALETTE.BLACK;
       ctx.fillRect(barX, 13, barW, 7);
       ctx.strokeStyle = PALETTE.WHITE;
@@ -2421,7 +2497,7 @@
     } else {
       const quota = zone.quota * (1 + run.loopCount * 0.50) * (1 + (playerCount - 1) * 0.28);
       const pct = Math.min(1, run.waveProgress / quota);
-      drawPixelText(ctx, `STG ${(run.stageIndex || 0) + 1}/5 (${zone.depth})`, barX + barW / 2, 3, 1, PALETTE.ICE_BLUE, 'center');
+      drawPixelText(ctx, `ETP ${(run.stageIndex || 0) + 1}/5 (${zone.depth})`, barX + barW / 2, 3, 1, PALETTE.ICE_BLUE, 'center');
       ctx.fillStyle = PALETTE.BLACK;
       ctx.fillRect(barX, 13, barW, 7);
       ctx.strokeStyle = PALETTE.BLUE;
@@ -2430,57 +2506,79 @@
       ctx.fillRect(barX + 2, 15, Math.round((barW - 4) * pct), 3);
     }
 
-    const pearlIcon = getSpriteCanvas('ui_pearl', UI_SPRITES.pearl);
     ctx.drawImage(pearlIcon, 422, 7);
     drawPixelText(ctx, `${saveData.pearls}`, 434, 9, 1, PALETTE.WHITE);
-    if (isTouchDevice) {
-      drawPanel(458, 3, 19, 19, PALETTE.DARK_NAVY, PALETTE.WHITE, PALETTE.BLACK);
-      drawPixelText(ctx, 'X', 468, 9, 1, PALETTE.WHITE, 'center');
-    }
 
     if (run.bannerTimer > 0) {
-      drawPanel(96, 40, 288, 44, PALETTE.BLACK, PALETTE.WHITE, PALETTE.BLUE);
-      drawBalticFlag(ctx, zone.flagId || 'estonia', 106, 52, 18, 13);
-      drawBalticFlag(ctx, zone.flagId || 'estonia', 356, 52, 18, 13);
-      drawPixelText(ctx, `STAGE ${(run.stageIndex || 0) + 1}/5: ${zone.est}`, 240, 46, 1, PALETTE.WHITE, 'center');
-      drawPixelText(ctx, `${zone.eng} (${zone.depth})`, 240, 58, 1, PALETTE.ICE_BLUE, 'center');
-      drawPixelText(ctx, `DANGER: ${'*'.repeat(zone.danger)}   ${isTouchDevice ? 'TAP MAP ABOVE' : '[TAB] VIEW ROUTE'}`, 240, 70, 1, PALETTE.SWE_GOLD, 'center');
+      drawPanel(92, 40, 296, 44, PALETTE.BLACK, PALETTE.WHITE, PALETTE.BLUE);
+      drawBalticFlag(ctx, zone.flagId || 'estonia', 102, 52, 18, 13);
+      drawBalticFlag(ctx, zone.flagId || 'estonia', 360, 52, 18, 13);
+      drawPixelText(ctx, `ETAPP ${(run.stageIndex || 0) + 1}/5: ${zone.est}`, 240, 46, 1, PALETTE.WHITE, 'center');
+      drawPixelText(ctx, `${zone.sub} (${zone.depth})`, 240, 58, 1, PALETTE.ICE_BLUE, 'center');
+      drawPixelText(ctx, `OHT: ${'*'.repeat(zone.danger)}   [TAB] VAATA KAARTI`, 240, 70, 1, PALETTE.SWE_GOLD, 'center');
     }
   }
 
-  // Draw the 5-Stage Branching Baltic Sea Route Graph (Used in 'map' screen & [TAB] overlay!)
-  function drawBalticRouteGraph(interactive) {
-    drawPanel(12, 36, 456, 126, '#030A14', PALETTE.BLUE, PALETTE.DARK_NAVY);
+  function drawWrappedText(text, cx, startY, maxChars, lineH, col) {
+    const words = String(text).split(' ');
+    let line = '';
+    let ly = startY;
+    words.forEach(w => {
+      if ((line + ' ' + w).trim().length > maxChars && line.length > 0) {
+        drawPixelText(ctx, line.trim(), cx, ly, 1, col, 'center');
+        ly += lineH;
+        line = w;
+      } else {
+        line = (line + ' ' + w).trim();
+      }
+    });
+    if (line) drawPixelText(ctx, line, cx, ly, 1, col, 'center');
+  }
 
-    // Subtle nautical depth bands & grid lines from shallow West/Coast to deep Gotland Trench
+  // 5-etapiline Läänemere teekonnakaart (rõhtpaigutus)
+  function drawBalticRouteGraph(interactive, gx = 12, gy = 36, gw = 456, gh = 126) {
+    drawPanel(gx, gy, gw, gh, '#030A14', PALETTE.BLUE, PALETTE.DARK_NAVY);
+
     const bandCols = ['#002D5A', '#002347', '#001A36', '#001124', '#040812'];
+    const bandW = Math.floor((gw - 6) / 5);
     for (let b = 0; b < 5; b++) {
       ctx.fillStyle = bandCols[b];
-      ctx.fillRect(15 + b * 90, 39, 90, 120);
-      const stLabel = b === 4 ? 'BOSS 95M' : `STG ${b + 1}`;
-      drawPixelText(ctx, stLabel, 54 + b * 93, 42, 1, b === 4 ? PALETTE.CORAL : PALETTE.ICE_BLUE, 'center');
+      ctx.fillRect(gx + 3 + b * bandW, gy + 3, bandW, gh - 6);
+      if (!isMobileUI) {
+        const stLabel = b === 4 ? 'SÜVIK 95M' : `ETAPP ${b + 1}`;
+        drawPixelText(ctx, stLabel, gx + 3 + b * bandW + bandW / 2, gy + 6, 1, b === 4 ? PALETTE.CORAL : PALETTE.ICE_BLUE, 'center');
+      }
     }
+
+    const getPos = (st, nIdx) => {
+      const count = ROUTE_STAGES[st].length;
+      const fracStage = (st + 0.5) / ROUTE_STAGES.length;
+      const fracBranch = count === 1 ? 0.5 : (count === 2 ? (nIdx === 0 ? 0.27 : 0.73) : (0.17 + nIdx * 0.33));
+      return {
+        x: Math.round(gx + 8 + fracStage * (gw - 16)),
+        y: Math.round(gy + (isMobileUI ? 5 : 14) + fracBranch * (gh - (isMobileUI ? 10 : 20)))
+      };
+    };
 
     const visitedMap = {};
     (run.routeHistory || []).forEach(h => {
       visitedMap[`${h.stage}_${h.nodeIndex}`] = h;
     });
-
     const lastVisited = (run.routeHistory && run.routeHistory.length > 0)
       ? run.routeHistory[run.routeHistory.length - 1]
       : null;
 
-    // 1. Draw Connecting Route Lines between Stages
     for (let st = 0; st < ROUTE_STAGES.length - 1; st++) {
       const nodes = ROUTE_STAGES[st];
       const nextNodes = ROUTE_STAGES[st + 1];
       nodes.forEach((nd, nIdx) => {
+        const pFrom = getPos(st, nIdx);
         const fromVisited = !!visitedMap[`${st}_${nIdx}`];
         const isCurrentOrigin = lastVisited && lastVisited.stage === st && lastVisited.nodeIndex === nIdx;
 
         nd.next.forEach(targetIdx => {
-          const target = nextNodes[targetIdx];
-          if (!target) return;
+          if (!nextNodes[targetIdx]) return;
+          const pTo = getPos(st + 1, targetIdx);
           const toVisited = !!visitedMap[`${st + 1}_${targetIdx}`];
           const isTraveledEdge = fromVisited && toVisited;
           const isAvailableEdge = interactive
@@ -2501,28 +2599,30 @@
             ctx.setLineDash([3, 3]);
           }
           ctx.beginPath();
-          ctx.moveTo(nd.mapX, nd.mapY);
-          ctx.lineTo(target.mapX, target.mapY);
+          ctx.moveTo(pFrom.x, pFrom.y);
+          ctx.lineTo(pTo.x, pTo.y);
           ctx.stroke();
           ctx.restore();
         });
       });
     }
 
-    // 2. Draw Route Nodes
     const jawIcon = getSpriteCanvas('ui_jaw', UI_SPRITES.dangerJaw);
+    const compactNode = gh < 105;
+    const nw = isMobileUI ? 54 : 58;
+    const nh = compactNode ? 17 : 26;
+
     for (let st = 0; st < ROUTE_STAGES.length; st++) {
       ROUTE_STAGES[st].forEach((nd, nIdx) => {
+        const pos = getPos(st, nIdx);
         const visited = !!visitedMap[`${st}_${nIdx}`];
         const isCurrentActive = !interactive && run.stageIndex === st && run.nodeIndex === nIdx;
         const availIdx = interactive && run.pendingStage === st ? (run.availableNodes || []).indexOf(nIdx) : -1;
         const isSelectable = availIdx !== -1;
         const isSelected = isSelectable && mapCursor === availIdx;
 
-        const nw = 58;
-        const nh = 26;
-        const nx = Math.round(nd.mapX - nw / 2);
-        const ny = Math.round(nd.mapY - nh / 2);
+        const nx = Math.round(pos.x - nw / 2);
+        const ny = Math.round(pos.y - nh / 2);
 
         let bg = PALETTE.BLACK;
         let outer = PALETTE.DEEP_BLUE;
@@ -2549,29 +2649,28 @@
         ctx.lineWidth = isSelected ? 2 : 1;
         ctx.strokeRect(nx + 0.5, ny + 0.5, nw - 1, nh - 1);
 
-        // Mini authentic Baltic nation flag + depth & short name
-        drawBalticFlag(ctx, nd.flagId || 'estonia', nx + 3, ny + 3, 10, 7);
-        drawPixelText(ctx, nd.depth, nx + nw - 3, ny + 3, 1, isSelected ? PALETTE.WHITE : PALETTE.ICE_BLUE, 'right');
+        drawBalticFlag(ctx, nd.flagId || 'estonia', nx + 3, compactNode ? ny + 5 : ny + 3, 9, 6);
+        if (!compactNode) {
+          drawPixelText(ctx, nd.depth, nx + nw - 2, ny + 3, 1, isSelected ? PALETTE.WHITE : PALETTE.ICE_BLUE, 'right');
+        }
 
-        const shortName = nd.est.split(' ')[0].slice(0, 9);
+        const shortName = nd.est.split(' ')[0].slice(0, compactNode ? 6 : 8);
         drawPixelText(
           ctx,
           shortName,
-          nd.mapX,
-          ny + 14,
+          compactNode ? nx + 15 : pos.x,
+          compactNode ? ny + 5 : ny + nh - 9,
           1,
           (isSelected || visited || isCurrentActive) ? PALETTE.WHITE : PALETTE.SILVER,
-          'center'
+          compactNode ? 'left' : 'center'
         );
 
-        if (nd.isBossWave) {
-          ctx.drawImage(jawIcon, nx + 16, ny + 2);
-        } else if (visited) {
-          drawPixelText(ctx, 'OK', nx + 24, ny + 3, 1, PALETTE.SWE_GOLD);
+        if (nd.isBossWave && !compactNode) {
+          ctx.drawImage(jawIcon, nx + 15, ny + 2);
         }
 
         if (isSelectable) {
-          registerBtn(nx - 3, ny - 3, nw + 6, nh + 6, () => {
+          registerBtn(nx - 4, ny - 4, nw + 8, nh + 8, () => {
             if (mapCursor === availIdx) {
               window.audio.sfxSelect();
               startWaveNode(run.pendingStage, nIdx);
@@ -2585,7 +2684,7 @@
     }
   }
 
-  // Interactive Baltic Sea Route Selection Screen (Between Waves & At Run Start!)
+  // Teekonna valimise ekraan
   function updateAndRenderMap() {
     uiButtons = [];
     ctx.fillStyle = PALETTE.ABYSS;
@@ -2609,73 +2708,68 @@
     const chosenNodeIdx = avail[mapCursor];
     const selectedZone = ROUTE_STAGES[run.pendingStage][chosenNodeIdx];
 
-    // Header
+    if (isMobileUI) {
+      drawPanel(6, 4, VIEW_W - 12, 20, PALETTE.BLACK, PALETTE.WHITE, PALETTE.BLUE);
+      drawPixelText(ctx, `ETAPP ${run.pendingStage + 1}/5 - VALI TEEKOND`, VIEW_W / 2, 11, 1, PALETTE.WHITE, 'center');
+
+      const infoH = 30;
+      const btnH = 24;
+      const graphH = VIEW_H - 28 - infoH - btnH - 8;
+      drawBalticRouteGraph(true, 6, 26, VIEW_W - 12, graphH);
+
+      const infoY = 26 + graphH + 2;
+      drawPanel(6, infoY, VIEW_W - 12, infoH, PALETTE.BLACK, PALETTE.WHITE, PALETTE.BLUE);
+      drawBalticFlag(ctx, selectedZone.flagId || 'estonia', 12, infoY + 4, 14, 9);
+      drawPixelText(ctx, `${selectedZone.est} (${selectedZone.depth})`, 30, infoY + 5, 1, PALETTE.SWE_GOLD);
+      drawPixelText(ctx, `OHT:${'*'.repeat(selectedZone.danger)}`, VIEW_W - 12, infoY + 5, 1, PALETTE.CORAL, 'right');
+      drawPixelText(ctx, selectedZone.bonusDesc, VIEW_W / 2, infoY + 18, 1, PALETTE.ICE_BLUE, 'center');
+
+      const btnY = VIEW_H - btnH - 4;
+      if (avail.length > 1) {
+        const switchW = 74;
+        drawPanel(6, btnY, switchW, btnH, PALETTE.DARK_NAVY, PALETTE.WHITE, PALETTE.BLACK);
+        drawPixelText(ctx, 'VAHETA', 6 + switchW / 2, btnY + 9, 1, PALETTE.WHITE, 'center');
+        registerBtn(6, btnY, switchW, btnH, () => {
+          mapCursor = (mapCursor + 1) % avail.length;
+          window.audio.sfxClick();
+        });
+
+        drawPanel(84, btnY, VIEW_W - 90, btnH, PALETTE.BLUE, PALETTE.WHITE, PALETTE.BLACK);
+        drawPixelText(ctx, 'SUKELDU!', 84 + (VIEW_W - 90) / 2, btnY + 5, 2, PALETTE.WHITE, 'center');
+        registerBtn(84, btnY, VIEW_W - 90, btnH, () => {
+          window.audio.sfxSelect();
+          startWaveNode(run.pendingStage, chosenNodeIdx);
+        });
+      } else {
+        drawPanel(6, btnY, VIEW_W - 12, btnH, PALETTE.BLUE, PALETTE.WHITE, PALETTE.BLACK);
+        drawPixelText(ctx, 'SUKELDU!', VIEW_W / 2, btnY + 5, 2, PALETTE.WHITE, 'center');
+        registerBtn(6, btnY, VIEW_W - 12, btnH, () => {
+          window.audio.sfxSelect();
+          startWaveNode(run.pendingStage, chosenNodeIdx);
+        });
+      }
+      return;
+    }
+
+    // Arvuti teekonnakaart
     drawPanel(12, 6, 456, 26, PALETTE.BLACK, PALETTE.WHITE, PALETTE.BLUE);
     drawEstonianFlag(ctx, 20, 11, 20, 5);
-    const loopTxt = run.loopCount > 0 ? ` (LOOP +${run.loopCount})` : '';
-    drawPixelText(
-      ctx,
-      `CHOOSE BALTIC ROUTE - STAGE ${run.pendingStage + 1}/5${loopTxt}`,
-      VIEW_W / 2 + 6,
-      15,
-      1,
-      PALETTE.WHITE,
-      'center'
-    );
+    const loopTxt = run.loopCount > 0 ? ` (RING +${run.loopCount})` : '';
+    drawPixelText(ctx, `VALI LÄÄNEMERE TEEKOND - ETAPP ${run.pendingStage + 1}/5${loopTxt}`, VIEW_W / 2 + 6, 15, 1, PALETTE.WHITE, 'center');
 
-    // Interactive Nautical Route Graph
-    drawBalticRouteGraph(true);
+    drawBalticRouteGraph(true, 12, 36, 456, 126);
 
-    // Selected Route Briefing Panel
     drawPanel(12, 166, 456, 62, PALETTE.BLACK, PALETTE.WHITE, PALETTE.BLUE);
     drawBalticFlag(ctx, selectedZone.flagId || 'estonia', 22, 173, 18, 12);
-    drawPixelText(
-      ctx,
-      `${selectedZone.est} (${selectedZone.eng}) - ${selectedZone.depth}`,
-      46,
-      174,
-      1,
-      PALETTE.SWE_GOLD
-    );
-    drawPixelText(
-      ctx,
-      `DANGER:${'*'.repeat(selectedZone.danger)}`,
-      460,
-      174,
-      1,
-      selectedZone.danger >= 4 ? PALETTE.CORAL : PALETTE.WHITE,
-      'right'
-    );
+    drawPixelText(ctx, `${selectedZone.est} (${selectedZone.sub}) - ${selectedZone.depth}`, 46, 174, 1, PALETTE.SWE_GOLD);
+    drawPixelText(ctx, `OHT:${'*'.repeat(selectedZone.danger)}`, 460, 174, 1, selectedZone.danger >= 4 ? PALETTE.CORAL : PALETTE.WHITE, 'right');
 
-    const curStrength = Math.abs(selectedZone.currentX) >= 16 ? 'STRONG' : (Math.abs(selectedZone.currentX) >= 9 ? 'MODERATE' : 'CALM');
-    drawPixelText(
-      ctx,
-      `KELP COVER: ${selectedZone.groves} GROVES   CURRENT: ${curStrength}   QUOTA: ${selectedZone.quota} XP`,
-      22,
-      191,
-      1,
-      PALETTE.ICE_BLUE
-    );
-    drawPixelText(
-      ctx,
-      `ROUTE TRAIT: ${selectedZone.bonusDesc}`,
-      22,
-      207,
-      1,
-      PALETTE.WHITE
-    );
+    const curStrength = Math.abs(selectedZone.currentX) >= 16 ? 'TUGEV' : (Math.abs(selectedZone.currentX) >= 9 ? 'KESKMINE' : 'VAIKNE');
+    drawPixelText(ctx, `VETIKAD: ${selectedZone.groves} PUHMAST   HOOVUS: ${curStrength}   SIHT: ${selectedZone.quota} PKT`, 22, 191, 1, PALETTE.ICE_BLUE);
+    drawPixelText(ctx, `OMADUS: ${selectedZone.bonusDesc}`, 22, 207, 1, PALETTE.WHITE);
 
-    // Bottom Navigation & Launch Bar
     drawPanel(12, 233, 152, 28, PALETTE.BLACK, PALETTE.BLUE, PALETTE.BLACK);
-    drawPixelText(
-      ctx,
-      avail.length > 1 ? `[^/V] ${avail.length} ROUTES` : '[ESC] ABORT RUN',
-      88,
-      243,
-      1,
-      PALETTE.SILVER,
-      'center'
-    );
+    drawPixelText(ctx, avail.length > 1 ? `[^/V] ${avail.length} HARU` : '[ESC] KATKESTA', 88, 243, 1, PALETTE.SILVER, 'center');
     registerBtn(12, 233, 152, 28, () => {
       if (avail.length > 1) {
         mapCursor = (mapCursor + 1) % avail.length;
@@ -2687,67 +2781,89 @@
     });
 
     drawPanel(172, 233, 296, 28, PALETTE.BLUE, PALETTE.WHITE, PALETTE.BLACK);
-    drawPixelText(ctx, `[SPACE / ENTER] DIVE INTO ${selectedZone.est}!`, 320, 243, 1, PALETTE.WHITE, 'center');
+    drawPixelText(ctx, `[TÜHIK / ENTER] SUKELDU: ${selectedZone.est}!`, 320, 243, 1, PALETTE.WHITE, 'center');
     registerBtn(172, 233, 296, 28, () => {
       window.audio.sfxSelect();
       startWaveNode(run.pendingStage, chosenNodeIdx);
     });
 
-    if (consumeKey('Escape')) {
-      state = 'title';
-      window.audio.sfxClick();
-      return;
-    }
-    if (consumeKey('Space', 'Enter')) {
-      window.audio.sfxSelect();
-      startWaveNode(run.pendingStage, chosenNodeIdx);
-    }
+    if (consumeKey('Escape')) { state = 'title'; window.audio.sfxClick(); return; }
+    if (consumeKey('Space', 'Enter')) { window.audio.sfxSelect(); startWaveNode(run.pendingStage, chosenNodeIdx); }
   }
 
-  // Title Screen
+  // Avamenüü (100% eesti keeles)
   function updateAndRenderTitle() {
     uiButtons = [];
 
+    const b1 = Math.round(VIEW_H * 0.40);
+    const b2 = Math.round(VIEW_H * 0.34);
     ctx.fillStyle = PALETTE.DEEP_BLUE;
-    ctx.fillRect(0, 0, VIEW_W, 110);
+    ctx.fillRect(0, 0, VIEW_W, b1);
     ctx.fillStyle = PALETTE.DARK_NAVY;
-    ctx.fillRect(0, 110, VIEW_W, 90);
+    ctx.fillRect(0, b1, VIEW_W, b2);
     ctx.fillStyle = PALETTE.BLACK;
-    ctx.fillRect(0, 200, VIEW_W, 70);
+    ctx.fillRect(0, b1 + b2, VIEW_W, VIEW_H - b1 - b2);
 
-    // Showcase diverse Baltic Sea fish species swimming across title backdrop!
     const showcase = ['herring', 'perch', 'flounder', 'garfish', 'cod', 'pike', 'salmon', 'stickleback'];
     for (let i = 0; i < showcase.length; i++) {
       const fx = ((animClock * (22 + (i % 4) * 9) + i * 72) % (VIEW_W + 80)) - 40;
-      const fy = 36 + (i * 25) % 175;
+      const fy = 26 + (i * 25) % Math.max(80, VIEW_H - 70);
       drawFishEntity(showcase[i], fx, fy, 20 + (i % 4) * 5, 1, Math.floor(animClock * 6 + i) % 2);
     }
 
+    if (isMobileUI) {
+      drawPanel(8, 6, VIEW_W - 16, 44, PALETTE.BLACK, PALETTE.WHITE, PALETTE.BLUE);
+      drawEstonianFlag(ctx, 18, 15, 22, 4);
+      drawEstonianFlag(ctx, VIEW_W - 40, 15, 22, 4);
+      drawPixelText(ctx, 'LÄÄNEMERI', VIEW_W / 2, 13, 2, PALETTE.WHITE, 'center', PALETTE.BLUE);
+      drawPixelText(ctx, 'SÖÖ VÄIKSEMAID KALU JA KASVA SUUREKS!', VIEW_W / 2, 34, 1, PALETTE.ICE_BLUE, 'center');
+
+      const mobItems = [
+        { label: 'MÄNGI', action: () => { playerCount = 1; state = 'lobby'; window.audio.sfxSelect(); } },
+        { label: 'PÜHAMU', action: () => { shrinePage = 0; state = 'shrine'; window.audio.sfxSelect(); } },
+        { label: 'KALAD', action: () => { codexPage = 0; state = 'codex'; window.audio.sfxSelect(); } }
+      ];
+
+      const btnW = Math.min(220, VIEW_W - 24);
+      const btnH = 26;
+      const gap = 6;
+      const startY = 56;
+
+      mobItems.forEach((it, idx) => {
+        const bx = Math.round((VIEW_W - btnW) / 2);
+        const by = startY + idx * (btnH + gap);
+        drawPanel(bx, by, btnW, btnH, idx === 0 ? PALETTE.BLUE : PALETTE.ABYSS, PALETTE.WHITE, PALETTE.BLUE);
+        drawPixelText(ctx, it.label, VIEW_W / 2, by + 6, 2, PALETTE.WHITE, 'center');
+        registerBtn(bx, by, btnW, btnH, it.action);
+      });
+
+      drawPanel(8, VIEW_H - 28, VIEW_W - 16, 23, PALETTE.ABYSS, PALETTE.BLUE, PALETTE.BLACK);
+      const pearlSprite = getSpriteCanvas('ui_pearl', UI_SPRITES.pearl);
+      ctx.drawImage(pearlSprite, 15, VIEW_H - 21);
+      drawPixelText(ctx, `${saveData.pearls} PÄRLIT   REKORD:${saveData.bestMass || 0}SM`, 28, VIEW_H - 19, 1, PALETTE.SWE_GOLD);
+      drawPixelText(ctx, `HELI:${window.audio.muted ? 'MAAS' : 'SEES'}`, VIEW_W - 15, VIEW_H - 19, 1, PALETTE.ICE_BLUE, 'right');
+      registerBtn(VIEW_W - 88, VIEW_H - 28, 80, 23, () => { window.audio.toggleMute(); });
+      return;
+    }
+
+    // Arvuti avamenüü (1-3 mängijat)
     drawPanel(48, 16, 384, 76, PALETTE.BLACK, PALETTE.WHITE, PALETTE.BLUE);
     drawEstonianFlag(ctx, 62, 28, 30, 6);
     drawEstonianFlag(ctx, 388, 28, 30, 6);
 
     drawPixelText(ctx, 'LÄÄNEMERI', VIEW_W / 2, 26, 3, PALETTE.WHITE, 'center', PALETTE.BLUE);
-    drawPixelText(ctx, 'BALTIC SEA PIXEL FISH ROGUELITE (1-3 PLAYERS)', VIEW_W / 2, 56, 1, PALETTE.ICE_BLUE, 'center');
-    drawPixelText(ctx, 'DASH BUBBLES OR HIDE IN KELP TO SHAKE OFF PREDATORS!', VIEW_W / 2, 71, 1, PALETTE.SWE_GOLD, 'center');
+    drawPixelText(ctx, 'EESTI PIKSLIKALA SEIKLUS (1-3 MÄNGIJAT)', VIEW_W / 2, 56, 1, PALETTE.ICE_BLUE, 'center');
+    drawPixelText(ctx, 'SÖÖ VÄIKSEMAID KALU * PEITU VETIKATESSE * SÖÖSTA SABASSE!', VIEW_W / 2, 71, 1, PALETTE.SWE_GOLD, 'center');
 
     const items = [
-      { label: 'SUKELDU / PLAY (1-3P)', action: () => { state = 'lobby'; window.audio.sfxSelect(); } },
-      { label: `PÜHAMU / UPGRADES [${saveData.pearls} PEARLS]`, action: () => { state = 'shrine'; window.audio.sfxSelect(); } },
-      { label: 'KALAD / BALTIC CODEX', action: () => { state = 'codex'; window.audio.sfxSelect(); } }
+      { label: 'SUKELDU MÄNGIMA (1-3M)', action: () => { state = 'lobby'; window.audio.sfxSelect(); } },
+      { label: `HÕBEVALGE PÜHAMU [${saveData.pearls} PÄRLIT]`, action: () => { state = 'shrine'; window.audio.sfxSelect(); } },
+      { label: 'LÄÄNEMERE KALAD', action: () => { state = 'codex'; window.audio.sfxSelect(); } }
     ];
 
-    if (consumeKey('ArrowUp', 'KeyW')) {
-      titleCursor = (titleCursor + items.length - 1) % items.length;
-      window.audio.sfxClick();
-    }
-    if (consumeKey('ArrowDown', 'KeyS')) {
-      titleCursor = (titleCursor + 1) % items.length;
-      window.audio.sfxClick();
-    }
-    if (consumeKey('Enter', 'Space')) {
-      items[titleCursor].action();
-    }
+    if (consumeKey('ArrowUp', 'KeyW')) { titleCursor = (titleCursor + items.length - 1) % items.length; window.audio.sfxClick(); }
+    if (consumeKey('ArrowDown', 'KeyS')) { titleCursor = (titleCursor + 1) % items.length; window.audio.sfxClick(); }
+    if (consumeKey('Enter', 'Space')) { items[titleCursor].action(); }
 
     items.forEach((it, idx) => {
       const bx = 110;
@@ -2766,53 +2882,103 @@
     drawPanel(20, 226, 440, 34, PALETTE.ABYSS, PALETTE.BLUE, PALETTE.BLACK);
     const pearlSprite = getSpriteCanvas('ui_pearl', UI_SPRITES.pearl);
     ctx.drawImage(pearlSprite, 29, 233);
-    drawPixelText(ctx, `PEARLS:${saveData.pearls}  BEST SIZE:${saveData.bestMass || 0}CM  WINS:${saveData.victories || 0}`, 43, 235, 1, PALETTE.WHITE);
-    drawPixelText(
-      ctx,
-      isTouchDevice
-        ? `[TAP] SOUND:${window.audio.muted ? 'OFF' : 'ON'}   TOUCH SINGLE-PLAYER READY!`
-        : `[M] SOUND:${window.audio.muted ? 'OFF' : 'ON'}   [C] CRT:${crtEnabled ? 'ON' : 'OFF'}   MOUSE OR KEYBOARD`,
-      43,
-      248,
-      1,
-      PALETTE.ICE_BLUE
-    );
+    drawPixelText(ctx, `PÄRLID:${saveData.pearls}   REKORD:${saveData.bestMass || 0}SM   VÕIDUD:${saveData.victories || 0}`, 43, 235, 1, PALETTE.WHITE);
+    drawPixelText(ctx, `[M] HELI:${window.audio.muted ? 'MAAS' : 'SEES'}   [C] PILT:${crtEnabled ? 'KINESKOOP' : 'PUHAS'}   HIIR VÕI KLAVIATUUR`, 43, 248, 1, PALETTE.ICE_BLUE);
     registerBtn(20, 226, 210, 34, () => { window.audio.toggleMute(); });
     registerBtn(230, 226, 230, 34, () => {
       crtEnabled = !crtEnabled;
-      const wrap = document.getElementById('crt-wrapper');
-      if (wrap) wrap.classList.toggle('crt-on', crtEnabled);
+      if (crtWrap) crtWrap.classList.toggle('crt-on', crtEnabled);
       window.audio.sfxClick();
     });
   }
 
-  // 1-3 Player Lobby: Choose Species AND Baltic Nation Colors!
+  // Kala ja lipuvärvide valik (Mobiilis 1 mängija rõhtpaigutus; arvutis 1-3 mängijat)
   function updateAndRenderLobby() {
     uiButtons = [];
     ctx.fillStyle = PALETTE.ABYSS;
     ctx.fillRect(0, 0, VIEW_W, VIEW_H);
 
-    drawPanel(14, 8, 452, 26, PALETTE.BLACK, PALETTE.WHITE, PALETTE.BLUE);
-    drawEstonianFlag(ctx, 22, 13, 20, 5);
-    drawPixelText(ctx, 'SELECT 1-3 PLAYERS, FISH & BALTIC NATION COLORS', VIEW_W / 2 + 6, 17, 1, PALETTE.WHITE, 'center');
-
-    if (isTouchDevice && playerCount > 1) {
+    if (isMobileUI) {
       playerCount = 1;
+      const spec = PLAYABLE_SPECIES[playerChoices[0]];
+      const skin = BALTIC_SKINS[playerSkins[0] % BALTIC_SKINS.length];
+
+      drawPanel(6, 5, VIEW_W - 12, 21, PALETTE.BLACK, PALETTE.WHITE, PALETTE.BLUE);
+      drawPixelText(ctx, 'VALI OMA KALA JA LIPUVÄRVID', VIEW_W / 2, 12, 1, PALETTE.WHITE, 'center');
+
+      const cardX = 6;
+      const cardY = 29;
+      const cardW = VIEW_W - 12;
+      const cardH = VIEW_H - 62;
+      drawPanel(cardX, cardY, cardW, cardH, PALETTE.DARK_NAVY, PALETTE.WHITE, PALETTE.BLUE);
+
+      // Left half: animated fish + < > buttons; Right half: name, flag, stats!
+      const fishCX = Math.round(cardX + cardW * 0.30);
+      const fishCY = Math.round(cardY + cardH * 0.46);
+      drawFishEntity(spec.sprite, fishCX, fishCY, 54, 1, Math.floor(animClock * 6) % 2, skin.map);
+
+      drawPanel(cardX + 8, fishCY - 16, 28, 32, PALETTE.BLACK, PALETTE.WHITE, PALETTE.BLUE);
+      drawPixelText(ctx, '<', cardX + 22, fishCY - 7, 2, PALETTE.WHITE, 'center');
+      registerBtn(cardX + 6, fishCY - 18, 32, 36, () => {
+        playerChoices[0] = (playerChoices[0] + PLAYABLE_SPECIES.length - 1) % PLAYABLE_SPECIES.length;
+        window.audio.sfxClick();
+      });
+
+      const rightArrowX = Math.round(cardX + cardW * 0.52);
+      drawPanel(rightArrowX, fishCY - 16, 28, 32, PALETTE.BLACK, PALETTE.WHITE, PALETTE.BLUE);
+      drawPixelText(ctx, '>', rightArrowX + 14, fishCY - 7, 2, PALETTE.WHITE, 'center');
+      registerBtn(rightArrowX - 2, fishCY - 18, 32, 36, () => {
+        playerChoices[0] = (playerChoices[0] + 1) % PLAYABLE_SPECIES.length;
+        window.audio.sfxClick();
+      });
+
+      drawPixelText(ctx, spec.desc, VIEW_W / 2, cardY + cardH - 13, 1, PALETTE.SILVER, 'center');
+
+      const infoCX = Math.round(cardX + cardW * 0.77);
+      drawPixelText(ctx, spec.estName, infoCX, cardY + 12, 2, PALETTE.WHITE, 'center');
+      drawPixelText(ctx, spec.subName, infoCX, cardY + 30, 1, PALETTE.ICE_BLUE, 'center');
+
+      const flagBtnW = Math.min(138, Math.round(cardW * 0.40));
+      const flagBtnX = Math.round(infoCX - flagBtnW / 2);
+      const flagBtnY = cardY + 44;
+      drawPanel(flagBtnX, flagBtnY, flagBtnW, 24, PALETTE.BLACK, PALETTE.SWE_GOLD, PALETTE.BLACK);
+      drawBalticFlag(ctx, skin.id, flagBtnX + 7, flagBtnY + 5, 18, 13);
+      drawPixelText(ctx, `${skin.name} >`, flagBtnX + 31, flagBtnY + 9, 1, PALETTE.SWE_GOLD);
+      registerBtn(flagBtnX, flagBtnY, flagBtnW, 24, () => {
+        playerSkins[0] = (playerSkins[0] + 1) % BALTIC_SKINS.length;
+        window.audio.sfxClick();
+      });
+
+      const spdTxt = `KIIRUS:${Math.round(spec.speedMult * 100)}%`;
+      const jawTxt = `LÕUAD:${Math.round(spec.biteMult * 100)}%`;
+      drawPixelText(ctx, `${spdTxt} ${jawTxt}`, infoCX, flagBtnY + 33, 1, PALETTE.ICE_BLUE, 'center');
+
+      const botY = VIEW_H - 30;
+      drawPanel(6, botY, 70, 25, PALETTE.BLACK, PALETTE.BLUE, PALETTE.BLACK);
+      drawPixelText(ctx, 'TAGASI', 41, botY + 9, 1, PALETTE.WHITE, 'center');
+      registerBtn(6, botY, 70, 25, () => { state = 'title'; window.audio.sfxClick(); });
+
+      drawPanel(82, botY, VIEW_W - 88, 25, PALETTE.BLUE, PALETTE.WHITE, PALETTE.BLACK);
+      drawPixelText(ctx, 'SUKELDU!', 82 + (VIEW_W - 88) / 2, botY + 5, 2, PALETTE.WHITE, 'center');
+      registerBtn(82, botY, VIEW_W - 88, 25, () => { window.audio.sfxSelect(); startNewRun(); });
+      return;
     }
 
+    // Arvuti 1-3 mängija valik
+    drawPanel(14, 8, 452, 26, PALETTE.BLACK, PALETTE.WHITE, PALETTE.BLUE);
+    drawEstonianFlag(ctx, 22, 13, 20, 5);
+    drawPixelText(ctx, 'VALI MÄNGIJAD (1-3), KALA JA LÄÄNEMERE LIPUVÄRVID', VIEW_W / 2 + 6, 17, 1, PALETTE.WHITE, 'center');
+
     for (let n = 1; n <= 3; n++) {
-      const bx = 114 + (n - 1) * 88;
+      const bx = 102 + (n - 1) * 96;
       const by = 39;
       const active = playerCount === n;
-      const lockedOnTouch = isTouchDevice && n > 1;
-      drawPanel(bx, by, 76, 19, active ? PALETTE.BLUE : PALETTE.BLACK, active ? PALETTE.WHITE : PALETTE.DEEP_BLUE, PALETTE.BLACK);
-      drawPixelText(ctx, lockedOnTouch ? `${n}P (PC)` : `${n} PLAYER${n > 1 ? 'S' : ''}`, bx + 38, by + 6, 1, lockedOnTouch ? PALETTE.DEEP_BLUE : PALETTE.WHITE, 'center');
-      if (!lockedOnTouch) {
-        registerBtn(bx, by, 76, 19, () => {
-          playerCount = n;
-          window.audio.sfxClick();
-        });
-      }
+      drawPanel(bx, by, 84, 19, active ? PALETTE.BLUE : PALETTE.BLACK, active ? PALETTE.WHITE : PALETTE.DEEP_BLUE, PALETTE.BLACK);
+      drawPixelText(ctx, `${n} MÄNGIJA${n > 1 ? 'T' : ''}`, bx + 42, by + 6, 1, PALETTE.WHITE, 'center');
+      registerBtn(bx, by, 84, 19, () => {
+        playerCount = n;
+        window.audio.sfxClick();
+      });
     }
 
     if (consumeKey('Digit1')) { playerCount = 1; window.audio.sfxClick(); }
@@ -2820,7 +2986,6 @@
     if (consumeKey('Digit3')) { playerCount = 3; window.audio.sfxClick(); }
     if (consumeKey('KeyT')) { p3MouseMode = !p3MouseMode; window.audio.sfxClick(); }
 
-    // Species Cycling (Left/Right) & Baltic Nation Palette Cycling (Up/Down)!
     if (consumeKey('KeyA')) { playerChoices[0] = (playerChoices[0] + PLAYABLE_SPECIES.length - 1) % PLAYABLE_SPECIES.length; window.audio.sfxClick(); }
     if (consumeKey('KeyD')) { playerChoices[0] = (playerChoices[0] + 1) % PLAYABLE_SPECIES.length; window.audio.sfxClick(); }
     if (consumeKey('KeyW')) { playerSkins[0] = (playerSkins[0] + 1) % BALTIC_SKINS.length; window.audio.sfxClick(); }
@@ -2846,14 +3011,14 @@
     }
 
     const controlsText = [
-      isTouchDevice ? 'TOUCH STICK + DASH' : 'WASD + SPACE DASH',
-      'ARROWS + ENTER DASH',
-      p3MouseMode ? 'MOUSE + CLICK DASH' : 'IJKL + U/O DASH'
+      'WASD + TÜHIK SÖÖST',
+      'NOOLED + ENTER SÖÖST',
+      p3MouseMode ? 'HIIR + KLÕPS SÖÖST' : 'IJKL + U/O SÖÖST'
     ];
     const cycleHint = [
-      isTouchDevice ? 'TAP < > OR FLAG BELOW' : '[A/D] FISH [W/S] FLAG',
-      '[</>] FISH [^/V] FLAG',
-      '[J/L] FISH [I/K] FLAG'
+      '[A/D] KALA [W/S] LIPP',
+      '[</>] KALA [^/V] LIPP',
+      '[J/L] KALA [I/K] LIPP'
     ];
 
     for (let i = 0; i < 3; i++) {
@@ -2866,23 +3031,20 @@
       drawPanel(cardX, cardY, cardW, cardH, active ? PALETTE.DARK_NAVY : PALETTE.BLACK, active ? PALETTE.WHITE : PALETTE.DEEP_BLUE, active ? PALETTE.BLUE : PALETTE.BLACK);
 
       if (!active) {
-        drawPixelText(ctx, `PLAYER ${i + 1}`, cardX + cardW / 2, cardY + 56, 1, PALETTE.DEEP_BLUE, 'center');
-        drawPixelText(ctx, isTouchDevice ? 'MOBILE IS 1-PLAYER' : `PRESS [${i + 1}] OR CLICK`, cardX + cardW / 2, cardY + 76, 1, PALETTE.ICE_BLUE, 'center');
-        drawPixelText(ctx, isTouchDevice ? 'USE PC FOR 2-3P CO-OP' : 'TO JOIN CO-OP!', cardX + cardW / 2, cardY + 90, 1, PALETTE.ICE_BLUE, 'center');
-        if (!isTouchDevice) {
-          registerBtn(cardX, cardY, cardW, cardH, () => {
-            playerCount = i + 1;
-            window.audio.sfxSelect();
-          });
-        }
+        drawPixelText(ctx, `MÄNGIJA ${i + 1}`, cardX + cardW / 2, cardY + 56, 1, PALETTE.DEEP_BLUE, 'center');
+        drawPixelText(ctx, `VAJUTA [${i + 1}] VÕI KLÕPSA`, cardX + cardW / 2, cardY + 76, 1, PALETTE.ICE_BLUE, 'center');
+        drawPixelText(ctx, 'LIITUMISEKS!', cardX + cardW / 2, cardY + 90, 1, PALETTE.ICE_BLUE, 'center');
+        registerBtn(cardX, cardY, cardW, cardH, () => {
+          playerCount = i + 1;
+          window.audio.sfxSelect();
+        });
       } else {
         const spec = PLAYABLE_SPECIES[playerChoices[i]];
         const skin = BALTIC_SKINS[playerSkins[i] % BALTIC_SKINS.length];
 
-        drawPixelText(ctx, `PLAYER ${i + 1}`, cardX + cardW / 2, cardY + 6, 1, skin.badge, 'center');
+        drawPixelText(ctx, `MÄNGIJA ${i + 1}`, cardX + cardW / 2, cardY + 6, 1, skin.badge, 'center');
         drawPixelText(ctx, cycleHint[i], cardX + cardW / 2, cardY + 17, 1, PALETTE.SILVER, 'center');
 
-        // Detailed Fish Sprite Preview
         drawFishEntity(spec.sprite, cardX + cardW / 2, cardY + 46, 42, 1, Math.floor(animClock * 6) % 2, skin.map);
 
         drawPixelText(ctx, '<', cardX + 10, cardY + 40, 2, PALETTE.WHITE);
@@ -2896,9 +3058,8 @@
           window.audio.sfxClick();
         });
 
-        drawPixelText(ctx, `${spec.estName} (${spec.engName})`, cardX + cardW / 2, cardY + 72, 1, PALETTE.WHITE, 'center');
+        drawPixelText(ctx, `${spec.estName} - ${spec.subName}`, cardX + cardW / 2, cardY + 72, 1, PALETTE.WHITE, 'center');
 
-        // Clickable Authentic Baltic Nation Flag Selector Strip!
         drawPanel(cardX + 8, cardY + 83, cardW - 16, 18, PALETTE.BLACK, PALETTE.BLUE, PALETTE.BLACK);
         drawBalticFlag(ctx, skin.id, cardX + 14, cardY + 87, 14, 10);
         drawPixelText(ctx, skin.name, cardX + 34, cardY + 89, 1, PALETTE.SWE_GOLD);
@@ -2907,13 +3068,13 @@
           window.audio.sfxClick();
         });
 
-        const spdTxt = `SPD:${Math.round(spec.speedMult * 100)}%`;
-        const jawTxt = `JAW:${Math.round(spec.biteMult * 100)}%`;
-        drawPixelText(ctx, `${spdTxt} ${jawTxt} HP:+${spec.hpBonus}`, cardX + cardW / 2, cardY + 107, 1, PALETTE.ICE_BLUE, 'center');
+        const spdTxt = `KIIR:${Math.round(spec.speedMult * 100)}%`;
+        const jawTxt = `LÕUG:${Math.round(spec.biteMult * 100)}%`;
+        drawPixelText(ctx, `${spdTxt} ${jawTxt} ELU:+${spec.hpBonus}`, cardX + cardW / 2, cardY + 107, 1, PALETTE.ICE_BLUE, 'center');
         drawPixelText(ctx, controlsText[i], cardX + cardW / 2, cardY + 123, 1, PALETTE.WHITE, 'center');
 
         if (i === 2) {
-          drawPixelText(ctx, '[T] TOGGLE MOUSE P3', cardX + cardW / 2, cardY + 139, 1, PALETTE.ICE_BLUE, 'center');
+          drawPixelText(ctx, '[T] HIIR M3 JAOKS', cardX + cardW / 2, cardY + 139, 1, PALETTE.ICE_BLUE, 'center');
           registerBtn(cardX + 10, cardY + 135, cardW - 20, 16, () => {
             p3MouseMode = !p3MouseMode;
             window.audio.sfxClick();
@@ -2923,38 +3084,24 @@
     }
 
     drawPanel(14, 233, 118, 27, PALETTE.BLACK, PALETTE.BLUE, PALETTE.BLACK);
-    drawPixelText(ctx, '[ESC] BACK', 73, 243, 1, PALETTE.WHITE, 'center');
+    drawPixelText(ctx, '[ESC] TAGASI', 73, 243, 1, PALETTE.WHITE, 'center');
     registerBtn(14, 233, 118, 27, () => { state = 'title'; window.audio.sfxClick(); });
 
     drawPanel(144, 233, 322, 27, PALETTE.BLUE, PALETTE.WHITE, PALETTE.BLACK);
-    drawPixelText(ctx, '[SPACE / ENTER] DIVE INTO BALTIC SEA!', 305, 243, 1, PALETTE.WHITE, 'center');
+    drawPixelText(ctx, '[TÜHIK / ENTER] SUKELDU LÄÄNEMERRE!', 305, 243, 1, PALETTE.WHITE, 'center');
     registerBtn(144, 233, 322, 27, () => { window.audio.sfxSelect(); startNewRun(); });
 
     if (consumeKey('Escape')) { state = 'title'; window.audio.sfxClick(); }
     if (consumeKey('Space', 'Enter')) { window.audio.sfxSelect(); startNewRun(); }
   }
 
-  // Permanent Powerup Shrine ("HÕBEVALGE PÜHAMU")
+  // Hõbevalge Pühamu — Püsivad uuendused (100% eesti keeles)
   function updateAndRenderShrine() {
     uiButtons = [];
     ctx.fillStyle = PALETTE.ABYSS;
     ctx.fillRect(0, 0, VIEW_W, VIEW_H);
 
-    drawPanel(12, 8, 456, 28, PALETTE.BLACK, PALETTE.WHITE, PALETTE.BLUE);
-    drawEstonianFlag(ctx, 20, 14, 20, 5);
-    drawPixelText(ctx, 'HÕBEVALGE PÜHAMU - PERMANENT POWERUPS', 48, 18, 1, PALETTE.WHITE);
-
     const pearlSprite = getSpriteCanvas('ui_pearl', UI_SPRITES.pearl);
-    ctx.drawImage(pearlSprite, 376, 17);
-    drawPixelText(ctx, `${saveData.pearls} PEARLS`, 390, 18, 1, PALETTE.ICE_BLUE);
-
-    if (consumeKey('ArrowUp', 'KeyW')) { shrineCursor = (shrineCursor + 6) % 8; window.audio.sfxClick(); }
-    if (consumeKey('ArrowDown', 'KeyS')) { shrineCursor = (shrineCursor + 2) % 8; window.audio.sfxClick(); }
-    if (consumeKey('ArrowLeft', 'KeyA', 'ArrowRight', 'KeyD')) {
-      shrineCursor = shrineCursor % 2 === 0 ? shrineCursor + 1 : shrineCursor - 1;
-      window.audio.sfxClick();
-    }
-
     const tryBuy = (idx) => {
       const upg = PERM_UPGRADES[idx];
       const lvl = getUpgradeLevel(upg.id);
@@ -2970,14 +3117,77 @@
       }
     };
 
-    if (consumeKey('Enter', 'Space')) {
-      tryBuy(shrineCursor);
+    if (isMobileUI) {
+      drawPanel(6, 5, VIEW_W - 12, 22, PALETTE.BLACK, PALETTE.WHITE, PALETTE.BLUE);
+      drawPixelText(ctx, 'HÕBEVALGE PÜHAMU', 14, 13, 1, PALETTE.WHITE);
+      ctx.drawImage(pearlSprite, VIEW_W - 76, 11);
+      drawPixelText(ctx, `${saveData.pearls} PÄRLIT`, VIEW_W - 63, 13, 1, PALETTE.SWE_GOLD);
+
+      const pageItems = PERM_UPGRADES.slice(shrinePage * 4, shrinePage * 4 + 4);
+      const areaY = 31;
+      const areaH = VIEW_H - 64;
+
+      pageItems.forEach((upg, localIdx) => {
+        const realIdx = shrinePage * 4 + localIdx;
+        const col = localIdx % 2;
+        const row = Math.floor(localIdx / 2);
+        const bw = Math.floor((VIEW_W - 16) / 2);
+        const bh = Math.floor((areaH - 4) / 2);
+        const bx = 6 + col * (bw + 4);
+        const by = areaY + row * (bh + 4);
+
+        const lvl = getUpgradeLevel(upg.id);
+        const maxed = lvl >= upg.maxLevel;
+        const cost = getUpgradeCost(upg);
+        const canAfford = !maxed && saveData.pearls >= cost;
+
+        drawPanel(bx, by, bw, bh, canAfford ? PALETTE.DARK_NAVY : PALETTE.BLACK, canAfford ? PALETTE.SWE_GOLD : PALETTE.BLUE, PALETTE.BLACK);
+        drawPixelText(ctx, upg.est, bx + 6, by + 6, 1, PALETTE.WHITE);
+        drawPixelText(ctx, upg.shortDesc, bx + 6, by + 18, 1, PALETTE.ICE_BLUE);
+
+        const pipY = by + bh - 13;
+        for (let r = 0; r < upg.maxLevel; r++) {
+          ctx.fillStyle = r < lvl ? PALETTE.SWE_GOLD : PALETTE.DEEP_BLUE;
+          ctx.fillRect(bx + 6 + r * 11, pipY, 8, 6);
+        }
+        drawPixelText(ctx, maxed ? 'MAKS' : `HIND:${cost}`, bx + bw - 6, pipY, 1, maxed ? PALETTE.SILVER : (canAfford ? PALETTE.SWE_GOLD : PALETTE.BLUE), 'right');
+
+        registerBtn(bx, by, bw, bh, () => { tryBuy(realIdx); });
+      });
+
+      const botY = VIEW_H - 29;
+      const w3 = Math.floor((VIEW_W - 20) / 3);
+      drawPanel(6, botY, w3, 24, PALETTE.BLACK, PALETTE.BLUE, PALETTE.BLACK);
+      drawPixelText(ctx, 'TAGASI', 6 + w3 / 2, botY + 9, 1, PALETTE.WHITE, 'center');
+      registerBtn(6, botY, w3, 24, () => { state = 'title'; window.audio.sfxClick(); });
+
+      drawPanel(10 + w3, botY, w3, 24, PALETTE.DARK_NAVY, PALETTE.WHITE, PALETTE.BLACK);
+      drawPixelText(ctx, `LK ${shrinePage + 1}/2 >`, 10 + w3 + w3 / 2, botY + 9, 1, PALETTE.SWE_GOLD, 'center');
+      registerBtn(10 + w3, botY, w3, 24, () => { shrinePage = (shrinePage + 1) % 2; window.audio.sfxClick(); });
+
+      drawPanel(14 + w3 * 2, botY, VIEW_W - 20 - w3 * 2, 24, PALETTE.BLUE, PALETTE.WHITE, PALETTE.BLACK);
+      drawPixelText(ctx, 'MÄNGIMA', 14 + w3 * 2 + (VIEW_W - 20 - w3 * 2) / 2, botY + 9, 1, PALETTE.WHITE, 'center');
+      registerBtn(14 + w3 * 2, botY, VIEW_W - 20 - w3 * 2, 24, () => { playerCount = 1; state = 'lobby'; window.audio.sfxSelect(); });
+      return;
     }
-    if (consumeKey('Escape')) {
-      confirmReset = false;
-      state = 'title';
+
+    // Arvuti Pühamu
+    drawPanel(12, 8, 456, 28, PALETTE.BLACK, PALETTE.WHITE, PALETTE.BLUE);
+    drawEstonianFlag(ctx, 20, 14, 20, 5);
+    drawPixelText(ctx, 'HÕBEVALGE PÜHAMU - PÜSIVAD VÕIMED', 48, 18, 1, PALETTE.WHITE);
+
+    ctx.drawImage(pearlSprite, 372, 17);
+    drawPixelText(ctx, `${saveData.pearls} PÄRLIT`, 386, 18, 1, PALETTE.ICE_BLUE);
+
+    if (consumeKey('ArrowUp', 'KeyW')) { shrineCursor = (shrineCursor + 6) % 8; window.audio.sfxClick(); }
+    if (consumeKey('ArrowDown', 'KeyS')) { shrineCursor = (shrineCursor + 2) % 8; window.audio.sfxClick(); }
+    if (consumeKey('ArrowLeft', 'KeyA', 'ArrowRight', 'KeyD')) {
+      shrineCursor = shrineCursor % 2 === 0 ? shrineCursor + 1 : shrineCursor - 1;
       window.audio.sfxClick();
     }
+
+    if (consumeKey('Enter', 'Space')) { tryBuy(shrineCursor); }
+    if (consumeKey('Escape')) { confirmReset = false; state = 'title'; window.audio.sfxClick(); }
 
     PERM_UPGRADES.forEach((upg, idx) => {
       const col = idx % 2;
@@ -2999,7 +3209,7 @@
         sel ? PALETTE.BLUE : PALETTE.BLACK
       );
 
-      drawPixelText(ctx, `${upg.est} (${upg.name})`, bx + 7, by + 6, 1, PALETTE.WHITE);
+      drawPixelText(ctx, upg.est, bx + 7, by + 6, 1, PALETTE.WHITE);
       drawPixelText(ctx, upg.desc, bx + 7, by + 17, 1, PALETTE.ICE_BLUE);
 
       for (let r = 0; r < upg.maxLevel; r++) {
@@ -3007,7 +3217,7 @@
         ctx.fillRect(bx + 7 + r * 11, by + 29, 8, 6);
       }
 
-      const costLabel = maxed ? 'MAXED' : `COST:${cost}`;
+      const costLabel = maxed ? 'MAKSIMUM' : `HIND:${cost}`;
       drawPixelText(ctx, costLabel, bx + bw - 8, by + 29, 1, maxed ? PALETTE.SILVER : (canAfford ? PALETTE.SWE_GOLD : PALETTE.BLUE), 'right');
 
       registerBtn(bx, by, bw, bh, () => {
@@ -3017,15 +3227,15 @@
     });
 
     drawPanel(12, 232, 128, 28, PALETTE.BLACK, PALETTE.BLUE, PALETTE.BLACK);
-    drawPixelText(ctx, '[ESC] MAIN MENU', 76, 242, 1, PALETTE.WHITE, 'center');
+    drawPixelText(ctx, '[ESC] PEAMENÜÜ', 76, 242, 1, PALETTE.WHITE, 'center');
     registerBtn(12, 232, 128, 28, () => { confirmReset = false; state = 'title'; window.audio.sfxClick(); });
 
     drawPanel(148, 232, 198, 28, PALETTE.BLUE, PALETTE.WHITE, PALETTE.BLACK);
-    drawPixelText(ctx, 'PLAY WITH UPGRADES >', 247, 242, 1, PALETTE.WHITE, 'center');
+    drawPixelText(ctx, 'SUKELDU MÄNGIMA >', 247, 242, 1, PALETTE.WHITE, 'center');
     registerBtn(148, 232, 198, 28, () => { confirmReset = false; state = 'lobby'; window.audio.sfxSelect(); });
 
     drawPanel(354, 232, 114, 28, PALETTE.BLACK, PALETTE.DEEP_BLUE, PALETTE.BLACK);
-    drawPixelText(ctx, confirmReset ? 'SURE? CLICK!' : 'RESET SAVE', 411, 242, 1, confirmReset ? PALETTE.CRIMSON : PALETTE.SILVER, 'center');
+    drawPixelText(ctx, confirmReset ? 'KINDEL? KLÕPSA!' : 'NULLI SEIS', 411, 242, 1, confirmReset ? PALETTE.CRIMSON : PALETTE.SILVER, 'center');
     registerBtn(354, 232, 114, 28, () => {
       if (!confirmReset) {
         confirmReset = true;
@@ -3039,15 +3249,53 @@
     });
   }
 
-  // Baltic Sea Species Codex ("KALAD") showing Nation Palettes & Danger Info
+  // Läänemere kalade välimääraja (100% eesti keeles)
   function updateAndRenderCodex() {
     uiButtons = [];
     ctx.fillStyle = PALETTE.ABYSS;
     ctx.fillRect(0, 0, VIEW_W, VIEW_H);
 
+    if (isMobileUI) {
+      drawPanel(6, 5, VIEW_W - 12, 22, PALETTE.BLACK, PALETTE.WHITE, PALETTE.BLUE);
+      drawPixelText(ctx, `LÄÄNEMERE KALAD (${codexPage + 1}/3)`, VIEW_W / 2, 13, 1, PALETTE.WHITE, 'center');
+
+      const slice = WILD_SPECIES.slice(codexPage * 4, codexPage * 4 + 4);
+      const areaY = 31;
+      const areaH = VIEW_H - 64;
+
+      slice.forEach((sp, localIdx) => {
+        const col = localIdx % 2;
+        const row = Math.floor(localIdx / 2);
+        const bw = Math.floor((VIEW_W - 16) / 2);
+        const bh = Math.floor((areaH - 4) / 2);
+        const bx = 6 + col * (bw + 4);
+        const by = areaY + row * (bh + 4);
+        const known = !!saveData.discovered[sp.id];
+
+        drawPanel(bx, by, bw, bh, PALETTE.BLACK, known ? PALETTE.BLUE : PALETTE.DEEP_BLUE, PALETTE.BLACK);
+        drawFishEntity(sp.sprite, bx + 28, by + Math.round(bh / 2), 34, 1, Math.floor(animClock * 5) % 2, null, false);
+        drawPixelText(ctx, known ? sp.estName : '???', bx + 56, by + 7, 1, PALETTE.WHITE);
+        drawPixelText(ctx, known ? sp.roleName : 'AVASTAMATA', bx + 56, by + 19, 1, PALETTE.ICE_BLUE);
+        drawBalticFlag(ctx, sp.flagId, bx + 56, by + 31, 12, 8);
+        drawPixelText(ctx, `${sp.minSize}-${sp.maxSize}SM`, bx + 73, by + 32, 1, PALETTE.SWE_GOLD);
+      });
+
+      const botY = VIEW_H - 29;
+      const halfW = Math.floor((VIEW_W - 16) / 2);
+      drawPanel(6, botY, halfW, 24, PALETTE.BLACK, PALETTE.BLUE, PALETTE.BLACK);
+      drawPixelText(ctx, 'TAGASI', 6 + halfW / 2, botY + 9, 1, PALETTE.WHITE, 'center');
+      registerBtn(6, botY, halfW, 24, () => { state = 'title'; window.audio.sfxClick(); });
+
+      drawPanel(10 + halfW, botY, VIEW_W - 16 - halfW, 24, PALETTE.BLUE, PALETTE.WHITE, PALETTE.BLACK);
+      drawPixelText(ctx, 'JÄRGMINE LK >', 10 + halfW + (VIEW_W - 16 - halfW) / 2, botY + 9, 1, PALETTE.WHITE, 'center');
+      registerBtn(10 + halfW, botY, VIEW_W - 16 - halfW, 24, () => { codexPage = (codexPage + 1) % 3; window.audio.sfxClick(); });
+      return;
+    }
+
+    // Arvuti kalade välimääraja
     drawPanel(12, 8, 456, 26, PALETTE.BLACK, PALETTE.WHITE, PALETTE.BLUE);
     drawEstonianFlag(ctx, 20, 13, 20, 5);
-    drawPixelText(ctx, 'LÄÄNEMERE KALAD - BALTIC NATIONS SPECIES CODEX', VIEW_W / 2 + 6, 17, 1, PALETTE.WHITE, 'center');
+    drawPixelText(ctx, 'LÄÄNEMERE KALAD - LIIKIDE VÄLIMÄÄRAJA', VIEW_W / 2 + 6, 17, 1, PALETTE.WHITE, 'center');
 
     WILD_SPECIES.forEach((sp, idx) => {
       const col = idx % 3;
@@ -3061,30 +3309,22 @@
       drawPanel(bx, by, bw, bh, PALETTE.BLACK, known ? PALETTE.BLUE : PALETTE.DEEP_BLUE, PALETTE.BLACK);
       drawFishEntity(sp.sprite, bx + 26, by + 22, Math.min(34, 15 + idx * 1.9), 1, Math.floor(animClock * 5) % 2, null, false);
       drawPixelText(ctx, known ? sp.estName : '???', bx + 51, by + 6, 1, PALETTE.WHITE);
-      drawPixelText(ctx, known ? sp.engName : 'UNDISCOVERED', bx + 51, by + 17, 1, PALETTE.ICE_BLUE);
-      drawBalticFlag(ctx, sp.nation.toLowerCase(), bx + 51, by + 28, 11, 7);
-      drawPixelText(ctx, `${sp.minSize}-${sp.maxSize}CM`, bx + 66, by + 28, 1, PALETTE.SWE_GOLD);
+      drawPixelText(ctx, known ? sp.roleName : 'AVASTAMATA', bx + 51, by + 17, 1, PALETTE.ICE_BLUE);
+      drawBalticFlag(ctx, sp.flagId, bx + 51, by + 28, 11, 7);
+      drawPixelText(ctx, `${sp.minSize}-${sp.maxSize}SM`, bx + 66, by + 28, 1, PALETTE.SWE_GOLD);
     });
 
     drawPanel(160, 234, 160, 26, PALETTE.BLUE, PALETTE.WHITE, PALETTE.BLACK);
-    drawPixelText(ctx, '[ESC / CLICK] BACK', VIEW_W / 2, 244, 1, PALETTE.WHITE, 'center');
+    drawPixelText(ctx, '[ESC / KLÕPS] TAGASI', VIEW_W / 2, 244, 1, PALETTE.WHITE, 'center');
     registerBtn(160, 234, 160, 26, () => { state = 'title'; window.audio.sfxClick(); });
     if (consumeKey('Escape', 'Enter', 'Space')) { state = 'title'; window.audio.sfxClick(); }
   }
 
-  // Between-Wave Roguelite Mutation Draft
+  // Etappidevaheline mutatsiooni valik (100% eesti keeles)
   function updateAndRenderDraft() {
     uiButtons = [];
     ctx.fillStyle = PALETTE.ABYSS;
     ctx.fillRect(0, 0, VIEW_W, VIEW_H);
-
-    drawPanel(30, 14, 420, 34, PALETTE.BLACK, PALETTE.WHITE, PALETTE.BLUE);
-    drawEstonianFlag(ctx, 40, 22, 22, 5);
-    drawPixelText(ctx, `STAGE ${(run.stageIndex || 0) + 1}/5 CLEARED! CHOOSE A BALTIC MUTATION`, VIEW_W / 2, 22, 1, PALETTE.WHITE, 'center');
-    drawPixelText(ctx, 'NEXT: PLOT YOUR ROUTE ON THE BALTIC SEA CHART', VIEW_W / 2, 35, 1, PALETTE.ICE_BLUE, 'center');
-
-    if (consumeKey('ArrowLeft', 'KeyA')) { draftCursor = (draftCursor + 2) % 3; window.audio.sfxClick(); }
-    if (consumeKey('ArrowRight', 'KeyD')) { draftCursor = (draftCursor + 1) % 3; window.audio.sfxClick(); }
 
     const pickMutation = (idx) => {
       const mut = draftChoices[idx];
@@ -3094,10 +3334,35 @@
       openRouteMap((run.stageIndex || 0) + 1, curZone.next && curZone.next.length ? curZone.next : [0]);
     };
 
-    if (consumeKey('Enter', 'Space')) {
-      pickMutation(draftCursor);
+    if (isMobileUI) {
+      drawPanel(6, 5, VIEW_W - 12, 22, PALETTE.BLACK, PALETTE.WHITE, PALETTE.BLUE);
+      drawPixelText(ctx, `ETAPP ${(run.stageIndex || 0) + 1}/5 LÄBITUD! VALI MUTATSIOON`, VIEW_W / 2, 13, 1, PALETTE.WHITE, 'center');
+
+      const areaY = 32;
+      const areaH = VIEW_H - 38;
+      const cw = Math.floor((VIEW_W - 20) / 3);
+
+      draftChoices.forEach((mut, idx) => {
+        const cx = 6 + idx * (cw + 4);
+        const cy = areaY;
+        drawPanel(cx, cy, cw, areaH, PALETTE.DARK_NAVY, PALETTE.SWE_GOLD, PALETTE.BLUE);
+        drawPixelText(ctx, mut.est, cx + cw / 2, cy + 12, 1, PALETTE.SWE_GOLD, 'center');
+        drawWrappedText(mut.desc, cx + cw / 2, cy + 34, Math.max(14, Math.floor((cw - 10) / 6)), 12, PALETTE.WHITE);
+        drawPixelText(ctx, 'PUUDUTA', cx + cw / 2, cy + areaH - 16, 1, PALETTE.ICE_BLUE, 'center');
+        registerBtn(cx, cy, cw, areaH, () => { pickMutation(idx); });
+      });
       return;
     }
+
+    // Arvuti mutatsioonivalik
+    drawPanel(30, 14, 420, 34, PALETTE.BLACK, PALETTE.WHITE, PALETTE.BLUE);
+    drawEstonianFlag(ctx, 40, 22, 22, 5);
+    drawPixelText(ctx, `ETAPP ${(run.stageIndex || 0) + 1}/5 LÄBITUD! VALI MUTATSIOON`, VIEW_W / 2, 22, 1, PALETTE.WHITE, 'center');
+    drawPixelText(ctx, 'JÄRGMISEKS: VALI TEEKOND LÄÄNEMERE KAARDIL', VIEW_W / 2, 35, 1, PALETTE.ICE_BLUE, 'center');
+
+    if (consumeKey('ArrowLeft', 'KeyA')) { draftCursor = (draftCursor + 2) % 3; window.audio.sfxClick(); }
+    if (consumeKey('ArrowRight', 'KeyD')) { draftCursor = (draftCursor + 1) % 3; window.audio.sfxClick(); }
+    if (consumeKey('Enter', 'Space')) { pickMutation(draftCursor); return; }
 
     draftChoices.forEach((mut, idx) => {
       const cx = 18 + idx * 150;
@@ -3107,25 +3372,11 @@
       const sel = idx === draftCursor;
 
       drawPanel(cx, cy, cw, ch, sel ? PALETTE.BLUE : PALETTE.BLACK, sel ? PALETTE.WHITE : PALETTE.BLUE, PALETTE.DARK_NAVY);
-      drawPixelText(ctx, `[OPTION ${idx + 1}]`, cx + cw / 2, cy + 14, 1, PALETTE.ICE_BLUE, 'center');
-      drawPixelText(ctx, mut.est, cx + cw / 2, cy + 36, 1, PALETTE.SWE_GOLD, 'center');
-      drawPixelText(ctx, mut.name, cx + cw / 2, cy + 50, 1, PALETTE.WHITE, 'center');
+      drawPixelText(ctx, `[VALIK ${idx + 1}]`, cx + cw / 2, cy + 14, 1, PALETTE.ICE_BLUE, 'center');
+      drawPixelText(ctx, mut.est, cx + cw / 2, cy + 40, 1, PALETTE.SWE_GOLD, 'center');
+      drawWrappedText(mut.desc, cx + cw / 2, cy + 72, 18, 12, PALETTE.OFF_WHITE);
 
-      const words = mut.desc.split(' ');
-      let line = '';
-      let ly = cy + 78;
-      words.forEach(w => {
-        if ((line + ' ' + w).trim().length > 18) {
-          drawPixelText(ctx, line.trim(), cx + cw / 2, ly, 1, PALETTE.OFF_WHITE, 'center');
-          ly += 12;
-          line = w;
-        } else {
-          line = (line + ' ' + w).trim();
-        }
-      });
-      if (line) drawPixelText(ctx, line, cx + cw / 2, ly, 1, PALETTE.OFF_WHITE, 'center');
-
-      drawPixelText(ctx, sel ? '> SELECT <' : 'CLICK', cx + cw / 2, cy + 138, 1, PALETTE.WHITE, 'center');
+      drawPixelText(ctx, sel ? '> VALI <' : 'KLÕPSA', cx + cw / 2, cy + 138, 1, PALETTE.WHITE, 'center');
       registerBtn(cx, cy, cw, ch, () => {
         draftCursor = idx;
         pickMutation(idx);
@@ -3137,66 +3388,81 @@
     if (consumeKey('Digit3')) pickMutation(2);
   }
 
-  // Game Over / Victory Summary Screens
+  // Mängu lõpu ja võidu ekraan (100% eesti keeles)
   function updateAndRenderEndScreen(isVictory) {
     uiButtons = [];
     ctx.fillStyle = PALETTE.BLACK;
     ctx.fillRect(0, 0, VIEW_W, VIEW_H);
 
+    const maxPlayerSize = Math.round(Math.max(...players.map(p => p.size)));
+
+    if (isMobileUI) {
+      drawPanel(8, 6, VIEW_W - 16, VIEW_H - 12, PALETTE.ABYSS, PALETTE.WHITE, PALETTE.BLUE);
+      drawEstonianFlag(ctx, 18, 14, 22, 4);
+      drawEstonianFlag(ctx, VIEW_W - 40, 14, 22, 4);
+      drawPixelText(ctx, isVictory ? 'VÕIT! LÄÄNEMERE VALITSEJA!' : 'MÄNG LÄBI!', VIEW_W / 2, 14, 2, isVictory ? PALETTE.SWE_GOLD : PALETTE.WHITE, 'center', PALETTE.BLUE);
+
+      drawPixelText(ctx, `ETAPP: ${(run.stageIndex || 0) + 1}/5   KALU SÖÖDUD: ${run.fishEaten}`, VIEW_W / 2, 46, 1, PALETTE.WHITE, 'center');
+      drawPixelText(ctx, `SUURUS: ${maxPlayerSize} SM   PÄRLID: +${run.pearlsEarned} (PANK: ${saveData.pearls})`, VIEW_W / 2, 62, 1, PALETTE.SWE_GOLD, 'center');
+
+      const bw = Math.min(260, VIEW_W - 32);
+      const bx = Math.round((VIEW_W - bw) / 2);
+      drawPanel(bx, 86, bw, 28, PALETTE.BLUE, PALETTE.WHITE, PALETTE.BLACK);
+      drawPixelText(ctx, isVictory ? 'JÄTKA LÕPMATUSSE+' : 'AVA PÜHAMU', VIEW_W / 2, 96, 1, PALETTE.WHITE, 'center');
+      registerBtn(bx, 86, bw, 28, () => {
+        if (isVictory) openDraftScreen();
+        else { shrinePage = 0; state = 'shrine'; window.audio.sfxSelect(); }
+      });
+
+      const half = Math.floor((bw - 8) / 2);
+      drawPanel(bx, 122, half, 26, PALETTE.DARK_NAVY, PALETTE.WHITE, PALETTE.BLACK);
+      drawPixelText(ctx, 'UUESTI', bx + half / 2, 131, 1, PALETTE.WHITE, 'center');
+      registerBtn(bx, 122, half, 26, () => { window.audio.sfxSelect(); startNewRun(); });
+
+      drawPanel(bx + half + 8, 122, bw - half - 8, 26, PALETTE.BLACK, PALETTE.BLUE, PALETTE.BLACK);
+      drawPixelText(ctx, 'PEAMENÜÜ', bx + half + 8 + (bw - half - 8) / 2, 131, 1, PALETTE.WHITE, 'center');
+      registerBtn(bx + half + 8, 122, bw - half - 8, 26, () => { state = 'title'; window.audio.sfxClick(); });
+      return;
+    }
+
+    // Arvuti lõpuekraan
     drawPanel(56, 22, 368, 226, PALETTE.ABYSS, PALETTE.WHITE, PALETTE.BLUE);
     drawEstonianFlag(ctx, 72, 34, 30, 6);
     drawEstonianFlag(ctx, 378, 34, 30, 6);
 
-    drawPixelText(
-      ctx,
-      isVictory ? 'VÕIT! BALTIC APEX!' : 'DEVOURED IN THE DEEP',
-      VIEW_W / 2,
-      36,
-      2,
-      isVictory ? PALETTE.SWE_GOLD : PALETTE.WHITE,
-      'center',
-      PALETTE.BLUE
-    );
+    drawPixelText(ctx, isVictory ? 'VÕIT! MERE VALITSEJA!' : 'LANGESID SÜGAVIKUS', VIEW_W / 2, 36, 2, isVictory ? PALETTE.SWE_GOLD : PALETTE.WHITE, 'center', PALETTE.BLUE);
+    drawPixelText(ctx, isVictory ? 'ALISTASID LÄÄNEMERE HIIDTUURA!' : 'SINU PÄRLID ON PÜHAMUS ALLES!', VIEW_W / 2, 62, 1, PALETTE.ICE_BLUE, 'center');
 
-    drawPixelText(
-      ctx,
-      isVictory ? 'YOU CONQUERED THE GIANT BALTIC STURGEON!' : 'YOUR PEARLS ARE SAVED FOR PERMANENT UPGRADES!',
-      VIEW_W / 2,
-      62,
-      1,
-      PALETTE.ICE_BLUE,
-      'center'
-    );
-
-    const maxPlayerSize = Math.round(Math.max(...players.map(p => p.size)));
-    drawPixelText(ctx, `DEPTH WAVE REACHED: ${run.waveIndex + 1}`, VIEW_W / 2, 88, 1, PALETTE.WHITE, 'center');
-    drawPixelText(ctx, `FISH DEVOURED: ${run.fishEaten}`, VIEW_W / 2, 104, 1, PALETTE.WHITE, 'center');
-    drawPixelText(ctx, `LARGEST PLAYER SIZE: ${maxPlayerSize} CM`, VIEW_W / 2, 120, 1, PALETTE.WHITE, 'center');
-    drawPixelText(ctx, `PEARLS EARNED: +${run.pearlsEarned} (BANK: ${saveData.pearls})`, VIEW_W / 2, 136, 1, PALETTE.SWE_GOLD, 'center');
+    drawPixelText(ctx, `JÕUDSID ETAPINI: ${run.waveIndex + 1}`, VIEW_W / 2, 88, 1, PALETTE.WHITE, 'center');
+    drawPixelText(ctx, `SÖÖDUD KALU: ${run.fishEaten}`, VIEW_W / 2, 104, 1, PALETTE.WHITE, 'center');
+    drawPixelText(ctx, `SUURIM PIKKUS: ${maxPlayerSize} SM`, VIEW_W / 2, 120, 1, PALETTE.WHITE, 'center');
+    drawPixelText(ctx, `TEENITUD PÄRLID: +${run.pearlsEarned} (PANK: ${saveData.pearls})`, VIEW_W / 2, 136, 1, PALETTE.SWE_GOLD, 'center');
 
     if (isVictory) {
       drawPanel(82, 162, 316, 24, PALETTE.BLUE, PALETTE.WHITE, PALETTE.BLACK);
-      drawPixelText(ctx, '[SPACE] CONTINUE INTO ENDLESS ABYSS+', VIEW_W / 2, 171, 1, PALETTE.WHITE, 'center');
+      drawPixelText(ctx, '[TÜHIK] JÄTKA LÕPUTUSSE SÜGAVIKKU+', VIEW_W / 2, 171, 1, PALETTE.WHITE, 'center');
       registerBtn(82, 162, 316, 24, () => { openDraftScreen(); });
       if (consumeKey('Space', 'Enter')) { openDraftScreen(); return; }
     } else {
       drawPanel(82, 162, 316, 24, PALETTE.BLUE, PALETTE.WHITE, PALETTE.BLACK);
-      drawPixelText(ctx, '[SPACE] VISIT PERMANENT UPGRADE SHRINE', VIEW_W / 2, 171, 1, PALETTE.WHITE, 'center');
+      drawPixelText(ctx, '[TÜHIK] KÜLASTA HÕBEVALGET PÜHAMUT', VIEW_W / 2, 171, 1, PALETTE.WHITE, 'center');
       registerBtn(82, 162, 316, 24, () => { state = 'shrine'; window.audio.sfxSelect(); });
       if (consumeKey('Space', 'Enter')) { state = 'shrine'; window.audio.sfxSelect(); return; }
     }
 
     drawPanel(82, 194, 152, 24, PALETTE.BLACK, PALETTE.BLUE, PALETTE.BLACK);
-    drawPixelText(ctx, '[R] QUICK RETRY', 158, 203, 1, PALETTE.WHITE, 'center');
+    drawPixelText(ctx, '[R] UUS KATSE', 158, 203, 1, PALETTE.WHITE, 'center');
     registerBtn(82, 194, 152, 24, () => { window.audio.sfxSelect(); startNewRun(); });
 
     drawPanel(246, 194, 152, 24, PALETTE.BLACK, PALETTE.BLUE, PALETTE.BLACK);
-    drawPixelText(ctx, '[ESC] MAIN MENU', 322, 203, 1, PALETTE.WHITE, 'center');
+    drawPixelText(ctx, '[ESC] PEAMENÜÜ', 322, 203, 1, PALETTE.WHITE, 'center');
     registerBtn(246, 194, 152, 24, () => { state = 'title'; window.audio.sfxClick(); });
 
     if (consumeKey('KeyR')) { window.audio.sfxSelect(); startNewRun(); }
     if (consumeKey('Escape')) { state = 'title'; window.audio.sfxClick(); }
   }
+
+  syncViewport();
 
   // Main Frame Loop
   let lastTime = performance.now();
