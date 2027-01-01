@@ -86,3 +86,107 @@ html, body {
   image-rendering: pixelated;
   image-rendering: crisp-edges;
 }
+
+/* GA4 Analytics Consent Bar */
+.consent-hidden {
+  display: none !important;
+}
+
+#consent-bar {
+  position: fixed;
+  left: 50%;
+  bottom: max(10px, env(safe-area-inset-bottom));
+  transform: translateX(-50%);
+  z-index: 9999;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  max-width: min(94vw, 560px);
+  padding: 8px 12px;
+  background: rgba(5, 11, 20, 0.96);
+  border: 2px solid var(--ocean-blue);
+  box-shadow:
+    0 0 0 1px var(--ocean-white),
+    0 6px 20px rgba(0, 0, 0, 0.75);
+  color: var(--ocean-white);
+  font-family: "Courier New", Courier, monospace;
+  font-size: 12px;
+  line-height: 1.3;
+  letter-spacing: 0.4px;
+  touch-action: manipulation;
+}
+
+#consent-text {
+  color: #D9EEFF;
+}
+
+.consent-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+.consent-btn {
+  font-family: "Courier New", Courier, monospace;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.6px;
+  padding: 5px 10px;
+  border: 2px solid var(--ocean-white);
+  cursor: pointer;
+  touch-action: manipulation;
+  text-transform: uppercase;
+  transition: transform 0.08s ease, background-color 0.12s ease;
+}
+
+.consent-btn:active {
+  transform: translateY(1px);
+}
+
+.consent-btn:focus-visible {
+  outline: 2px solid #FFD859;
+  outline-offset: 2px;
+}
+
+#consent-accept {
+  background: var(--ocean-blue);
+  color: var(--ocean-white);
+  border-color: #7CC8FF;
+}
+
+#consent-accept:hover {
+  background: #148AE8;
+}
+
+#consent-decline {
+  background: var(--ocean-blue-deep);
+  color: #B6CFE6;
+  border-color: #466C8F;
+}
+
+#consent-decline:hover {
+  background: var(--ocean-blue-dark);
+  color: var(--ocean-white);
+}
+
+@media (max-width: 520px) {
+  #consent-bar {
+    flex-direction: column;
+    align-items: stretch;
+    text-align: center;
+    gap: 8px;
+    padding: 8px 10px;
+    font-size: 11px;
+  }
+
+  .consent-actions {
+    justify-content: center;
+  }
+
+  .consent-btn {
+    flex: 1;
+    padding: 6px 8px;
+  }
+}

@@ -9,14 +9,16 @@
   <meta http-equiv="Pragma" content="no-cache" />
   <meta http-equiv="Expires" content="0" />
   <title>FISH GAME — Pixel Fish Adventure</title>
-  <style>html, body { margin: 0; background: #000; }</style>
-  <!-- Google Analytics 4 (Cookieless Consent Mode v2 — no tracking cookies set) -->
+  <style>html, body { margin: 0; background: #000; } .consent-hidden { display: none !important; }</style>
+  <!-- Google Analytics 4 (Consent Mode v2 — analytics cookies disabled until user accepts) -->
   <script async src="https://www.googletagmanager.com/gtag/js?id=G-RC165PCEQW"></script>
   <script>
     window.dataLayer = window.dataLayer || [];
     function gtag() { dataLayer.push(arguments); }
+    var __gaConsent = null;
+    try { __gaConsent = localStorage.getItem('kalamang_ga_consent_v1'); } catch (_) {}
     gtag('consent', 'default', {
-      analytics_storage: 'denied',
+      analytics_storage: __gaConsent === 'granted' ? 'granted' : 'denied',
       ad_storage: 'denied',
       ad_user_data: 'denied',
       ad_personalization: 'denied'
@@ -34,9 +36,102 @@
     <canvas id="game-canvas" width="480" height="270"></canvas>
   </div>
 
-  <!-- Sequential cache-busted loader: always pulls fresh CSS & JS in strict order -->
+  <!-- Bilingual GA4 Analytics Consent Bar -->
+  <div id="consent-bar" class="consent-hidden" role="dialog" aria-live="polite" aria-label="Analytics consent">
+    <span id="consent-text">ANONYMOUS ANALYTICS HELP IMPROVE THE GAME.</span>
+    <div class="consent-actions">
+      <button id="consent-accept" class="consent-btn" type="button">ACCEPT</button>
+      <button id="consent-decline" class="consent-btn" type="button">DECLINE</button>
+    </div>
+  </div>
+
+  <!-- Consent bar controller + Sequential cache-busted asset loader -->
   <script>
     (function () {
+      var CONSENT_KEY = 'kalamang_ga_consent_v1';
+      var bar = document.getElementById('consent-bar');
+      var textEl = document.getElementById('consent-text');
+      var acceptBtn = document.getElementById('consent-accept');
+      var declineBtn = document.getElementById('consent-decline');
+
+      function detectConsentLang() {
+        try {
+          var raw = localStorage.getItem('kalamang_save_v1');
+          if (raw) {
+            var saved = JSON.parse(raw);
+            if (saved && (saved.lang === 'et' || saved.lang === 'en')) return saved.lang;
+          }
+        } catch (_) {}
+        try {
+          var primary = (navigator.languages && navigator.languages[0]) || navigator.language || '';
+          if (String(primary).toLowerCase().indexOf('et') === 0) return 'et';
+          if (typeof Intl !== 'undefined' && Intl.DateTimeFormat) {
+            var sysLoc = Intl.DateTimeFormat().resolvedOptions().locale || '';
+            if (String(sysLoc).toLowerCase().indexOf('et') === 0) return 'et';
+          }
+        } catch (_) {}
+        return 'en';
+      }
+
+      function applyConsentLang(lang) {
+        var et = lang === 'et';
+        if (textEl) {
+          textEl.textContent = et
+            ? 'ANONÜÜMNE ANALÜÜTIKA AITAB MÄNGU PARENDADA.'
+            : 'ANONYMOUS ANALYTICS HELP IMPROVE THE GAME.';
+        }
+        if (acceptBtn) acceptBtn.textContent = et ? 'NÕUSTUN' : 'ACCEPT';
+        if (declineBtn) declineBtn.textContent = et ? 'KEELDUN' : 'DECLINE';
+        if (bar) bar.setAttribute('aria-label', et ? 'Analüütika nõusolek' : 'Analytics consent');
+      }
+
+      window.updateConsentBarLang = applyConsentLang;
+
+      function setConsentChoice(choice) {
+        try { localStorage.setItem(CONSENT_KEY, choice); } catch (_) {}
+        if (choice === 'granted' && typeof window.gtag === 'function') {
+          window.gtag('consent', 'update', { analytics_storage: 'granted' });
+          window.gtag('event', 'page_view');
+        }
+        if (bar) bar.classList.add('consent-hidden');
+      }
+
+      if (bar) {
+        var stopProp = function (e) { e.stopPropagation(); };
+        ['mousedown', 'mouseup', 'click', 'pointerdown', 'touchstart', 'touchend'].forEach(function (ev) {
+          bar.addEventListener(ev, stopProp);
+        });
+      }
+      if (acceptBtn) {
+        acceptBtn.addEventListener('click', function (e) {
+          e.stopPropagation();
+          setConsentChoice('granted');
+        });
+      }
+      if (declineBtn) {
+        declineBtn.addEventListener('click', function (e) {
+          e.stopPropagation();
+          setConsentChoice('denied');
+        });
+      }
+
+      var stored = null;
+      try { stored = localStorage.getItem(CONSENT_KEY); } catch (_) {}
+      if (stored !== 'granted' && stored !== 'denied' && bar) {
+        applyConsentLang(detectConsentLang());
+        bar.classList.remove('consent-hidden');
+        if (typeof MutationObserver !== 'undefined' && document.documentElement) {
+          var obs = new MutationObserver(function () {
+            if (bar.classList.contains('consent-hidden')) {
+              obs.disconnect();
+              return;
+            }
+            applyConsentLang(document.documentElement.lang === 'et' ? 'et' : 'en');
+          });
+          obs.observe(document.documentElement, { attributes: true, attributeFilter: ['lang'] });
+        }
+      }
+
       var bust = '?t=' + Date.now();
       var css = document.createElement('link');
       css.rel = 'stylesheet';
