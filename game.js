@@ -14,7 +14,7 @@
   const SAVE_KEY = 'kalamang_save_v1';
   const LEGACY_SAVE_KEY = 'laanemeri_baltic_roguelite_v2';
   const RUN_SAVE_KEY = 'kalamang_active_run_v1';
-  const GAME_VERSION = 'V0.4';
+  const GAME_VERSION = 'V0.5';
 
   // Safe GA4 Cookieless Event Helper (no-op if offline or blocked by ad blockers)
   function track(eventName, params = {}) {
@@ -27,6 +27,23 @@
 
   // Spoiler-free bilingual Patch Notes (beta versioning, newest first)
   const PATCH_NOTES = [
+    {
+      version: 'V0.5',
+      title: 'CLOUD SAVES & GLOBAL TOP 10',
+      etTitle: 'PILVESALVESTUS & TOP 10 EDETABEL',
+      items: [
+        'GOOGLE SIGN-IN & CROSS-DEVICE SAVES',
+        'GLOBAL TOP 10 LEADERBOARD [T]',
+        'CUSTOM ARCADE TAG & ANTI-CHEAT',
+        'FASTER CLOUDFLARE HOSTING & CACHING'
+      ],
+      etItems: [
+        'GOOGLE SISSELOGIMINE & PILVESALVESTUS',
+        'ÜLEMAAILMNE TOP 10 EDETABEL [T]',
+        'OMA EDETABELI NIMI & PETTUSEKAITSE',
+        'KIIREM CLOUDFLARE MAJUTUS & VAHEMÄLU'
+      ]
+    },
     {
       version: 'V0.4',
       title: 'TUTORIAL, MUSIC, ARROWS & BALANCE',
