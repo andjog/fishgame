@@ -14,7 +14,7 @@
   const SAVE_KEY = 'kalamang_save_v1';
   const LEGACY_SAVE_KEY = 'laanemeri_baltic_roguelite_v2';
   const RUN_SAVE_KEY = 'kalamang_active_run_v1';
-  const GAME_VERSION = 'V0.5';
+  const GAME_VERSION = 'V0.6';
 
   // Safe GA4 Cookieless Event Helper (no-op if offline or blocked by ad blockers)
   function track(eventName, params = {}) {
@@ -27,6 +27,23 @@
 
   // Spoiler-free bilingual Patch Notes (beta versioning, newest first)
   const PATCH_NOTES = [
+    {
+      version: 'V0.6',
+      title: 'ONLINE MULTIPLAYER (2-4P)',
+      etTitle: 'VÕRGUMÄNG (2-4 MÄNGIJAT)',
+      items: [
+        'P2P ONLINE ROOMS (2-4 PLAYERS)',
+        'CO-OP 3-SEA ADVENTURE & PVP ARENA',
+        '4-LETTER ROOM CODES & INVITE LINKS',
+        'OWN CAMERA & OFF-SCREEN POINTERS'
+      ],
+      etItems: [
+        'P2P VÕRGURUUMID (2-4 MÄNGIJAT)',
+        'KOOSTÖÖ 3 MERD & PVP AREENIREŽIIM',
+        '4-TÄHELISED RUUMIKOODID & KUTSELINK',
+        'OMA KAAMERA & KAASLASTE NOOLED'
+      ]
+    },
     {
       version: 'V0.5',
       title: 'CLOUD SAVES & GLOBAL TOP 10',
@@ -1689,6 +1706,7 @@
   function submitVerifiedRun(isVictory) {
     ensureCloudBound();
     writeSave(true);
+    if (isMPActive()) return; // Global Top 10 stays strictly solo-only
     const cloud = typeof window !== 'undefined' ? window.__fishCloud : null;
     if (!cloud || !cloud.isSignedIn()) return;
     const p0 = players[0];
@@ -1754,6 +1772,7 @@
   }
 
   function saveActiveRun() {
+    if (isMPActive()) return; // Paused run snapshots are solo-only
     if (!run || !players || players.length === 0) return;
     if (players.every(p => !p.alive)) {
       clearActiveRun();
@@ -2217,6 +2236,460 @@
   let patchCursor = 1; // 0: Back, 1: Older, 2: Newer
   let lbPage = 0;      // Mobile Top 10 page (0: 1-5, 1: 6-10)
   let lbCursor = 0;    // Desktop Leaderboard button cursor
+  let lobbyReturn = 'title'; // 'title' or 'mp_lobby'
+  let mpCursor = 0;
+  let mpResults = null;
+  let mpGuestWait = null; // { en, et } when waiting for host between stages
+  let mpNetTimer = 0;
+  let mpBound = false;
+  let mpInitialInviteHandled = false;
+  let nextWildId = 1;
+  const MP_SLOT_COLORS = [PALETTE.SWE_GOLD, PALETTE.ICE_BLUE, PALETTE.MOSS_GREEN, PALETTE.CORAL];
+
+  function getMP() {
+    return typeof window !== 'undefined' ? window.__fishMP : null;
+  }
+  function isMPActive() {
+    const mp = getMP();
+    return Boolean(mp && mp.getState().active);
+  }
+  function isMPHost() {
+    const mp = getMP();
+    return Boolean(mp && mp.getState().role === 'host');
+  }
+  function isMPGuest() {
+    const mp = getMP();
+    return Boolean(mp && mp.getState().role === 'guest');
+  }
+  function getMPMode() {
+    const mp = getMP();
+    return mp && mp.getState().active ? mp.getState().mode : 'solo';
+  }
+  function getLocalPlayer() {
+    const mp = getMP();
+    if (mp && mp.getState().active) {
+      const lid = mp.getState().localId;
+      const found = players.find(p => p.peerId === lid);
+      if (found) return found;
+    }
+    return players[0] || null;
+  }
+  function getCameraFocusPlayer() {
+    const local = getLocalPlayer();
+    if (local && local.alive) return local;
+    const anyAlive = players.find(p => p.alive);
+    return anyAlive || local || players[0] || null;
+  }
+  function getLocalMPProfile() {
+    const spec = PLAYABLE_SPECIES[selectedFishIdx % PLAYABLE_SPECIES.length] || PLAYABLE_SPECIES[0];
+    const pal = FISH_PALETTES[selectedPaletteIdx % FISH_PALETTES.length] || FISH_PALETTES[0];
+    const safeFish = isFishUnlocked(spec.id) ? spec.id : 'herring';
+    const safePal = isPaletteUnlocked(pal.id) ? pal.id : 'natural';
+    const name = saveData.playerTag || `FISH${Math.floor(10 + (saveData.totalRuns || 0) % 89)}`;
+    return { name, fishId: safeFish, paletteId: safePal };
+  }
+
+  function makePlayerEntity(slotIdx, peerId, name, fishId, paletteId, isPvP) {
+    const spec = PLAYABLE_SPECIES.find(s => s.id === fishId) || PLAYABLE_SPECIES[0];
+    const skin = FISH_PALETTES.find(p => p.id === paletteId) || FISH_PALETTES[0];
+    // Fair equal footing in PvP; Shrine upgrades apply in Co-op/Solo
+    const startSize = isPvP ? 12.0 : 12.0 * (1 + getUpgradeLevel('startSize') * 0.07);
+    const maxHp = (isPvP ? 3 : (3 + getUpgradeLevel('maxHearts'))) + spec.hpBonus;
+    const dashMaxCd = isPvP
+      ? 1.55 * spec.dashCdMult
+      : 1.55 * spec.dashCdMult * Math.pow(0.94, getUpgradeLevel('hydroDash'));
+    return {
+      index: slotIdx,
+      slot: slotIdx,
+      peerId: peerId || null,
+      name: name || `P${slotIdx + 1}`,
+      species: spec,
+      skin,
+      x: WORLD_W / 2,
+      y: WORLD_H / 2,
+      tx: WORLD_W / 2,
+      ty: WORLD_H / 2,
+      vx: 0,
+      vy: 0,
+      facing: 1,
+      size: startSize,
+      tier: 1,
+      hp: maxHp,
+      maxHp,
+      alive: true,
+      dashCd: 0,
+      dashMaxCd,
+      dashTimer: 0,
+      invuln: 1.8,
+      frenzyTimer: 0,
+      chompAnim: 0,
+      eatenCount: 0,
+      kills: 0
+    };
+  }
+
+  function buildMPResults(isPvP, winReasonEn, winReasonEt) {
+    const ranked = [...players].sort((a, b) => {
+      if (isPvP && a.alive !== b.alive) return a.alive ? -1 : 1;
+      if ((b.kills || 0) !== (a.kills || 0)) return (b.kills || 0) - (a.kills || 0);
+      return (b.size || 0) - (a.size || 0);
+    });
+    return {
+      mode: isPvP ? 'pvp' : 'coop',
+      titleEn: winReasonEn,
+      titleEt: winReasonEt,
+      rows: ranked.map((p, idx) => ({
+        rank: idx + 1,
+        peerId: p.peerId,
+        slot: p.slot || 0,
+        name: p.name || `P${idx + 1}`,
+        fishId: p.species.id,
+        size: Math.round((p.size || 12) * 10) / 10,
+        kills: p.kills || 0,
+        eaten: p.eatenCount || 0,
+        alive: Boolean(p.alive)
+      }))
+    };
+  }
+
+  function broadcastHostWave() {
+    const mp = getMP();
+    if (!mp || !isMPHost()) return;
+    mp.broadcastCtrl({
+      type: 'wave',
+      mode: getMPMode(),
+      levelIndex: run.levelIndex || 0,
+      stageIndex: run.stageIndex || 0,
+      nodeIndex: run.nodeIndex || 0,
+      loopCount: run.loopCount || 0,
+      scenery: {
+        rocks: scenery.rocks,
+        kelps: scenery.kelps,
+        groves: scenery.groves,
+        wrecks: scenery.wrecks,
+        reefs: scenery.reefs,
+        upwellings: scenery.upwellings,
+        seamounts: scenery.seamounts,
+        jetstreams: scenery.jetstreams,
+        eddies: scenery.eddies
+      }
+    });
+  }
+
+  function broadcastHostSnapshot() {
+    const mp = getMP();
+    if (!mp || !isMPHost()) return;
+    mp.broadcastSnapshot({
+      p: players.map(p => [
+        p.peerId, p.name, p.slot || 0, p.species.id, p.skin.id,
+        Math.round(p.x), Math.round(p.y), p.facing,
+        Math.round(p.size * 10) / 10, p.hp, p.maxHp,
+        p.alive ? 1 : 0, p.hidden ? 1 : 0,
+        Math.round(p.dashCd * 10) / 10, Math.round(p.dashMaxCd * 100) / 100,
+        p.dashTimer > 0 ? 1 : 0, p.invuln > 0 ? 1 : 0,
+        p.kills || 0, p.eatenCount || 0
+      ]),
+      wf: wildFish.map(w => [
+        w.netId || 0, w.species.id,
+        Math.round(w.x), Math.round(w.y), w.facing,
+        Math.round(w.size * 10) / 10,
+        Math.round(w.hp * 10) / 10, w.maxHp || 1,
+        w.isBoss ? 1 : 0, w.stunTimer > 0 ? 1 : 0,
+        w.coilTimer > 0 ? 1 : 0, Math.round((w.slamWindup || 0) * 100) / 100,
+        w.lungeTimer > 0 ? 1 : 0, Math.round((w.lungeAng || 0) * 100) / 100,
+        w.hurtFlash > 0 ? 1 : 0, w.giveUpTimer > 0 ? 1 : 0
+      ]),
+      pr: pearls.map(pr => [Math.round(pr.x), Math.round(pr.y)]),
+      wp: Math.round(run.waveProgress || 0),
+      et: run.endTransition
+        ? [run.endTransition.kind, Math.round(run.endTransition.timer * 10) / 10, run.endTransition.maxTimer]
+        : null
+    });
+  }
+
+  function applyGuestSnapshot(snap) {
+    if (!snap || !Array.isArray(snap.p)) return;
+    const prevByPeer = new Map();
+    players.forEach(p => { if (p.peerId) prevByPeer.set(p.peerId, p); });
+
+    players = snap.p.map((arr, idx) => {
+      const [peerId, name, slot, speciesId, paletteId, x, y, facing, size, hp, maxHp, alive, hidden, dashCd, dashMaxCd, dashing, inv, kills, eaten] = arr;
+      const old = prevByPeer.get(peerId);
+      const spec = PLAYABLE_SPECIES.find(s => s.id === speciesId) || PLAYABLE_SPECIES[0];
+      const skin = FISH_PALETTES.find(p => p.id === paletteId) || FISH_PALETTES[0];
+      return {
+        index: idx,
+        slot,
+        peerId,
+        name,
+        species: spec,
+        skin,
+        x: old ? old.x : x,
+        y: old ? old.y : y,
+        tx: x,
+        ty: y,
+        vx: 0,
+        vy: 0,
+        facing,
+        size,
+        tier: Math.floor(size / 12) + 1,
+        hp,
+        maxHp,
+        alive: Boolean(alive),
+        hidden: Boolean(hidden),
+        dashCd,
+        dashMaxCd: dashMaxCd || 1.55,
+        dashTimer: dashing ? 0.15 : 0,
+        invuln: inv ? 0.4 : 0,
+        frenzyTimer: 0,
+        chompAnim: old && eaten > (old.eatenCount || 0) ? 1.0 : (old ? old.chompAnim : 0),
+        eatenCount: eaten,
+        kills
+      };
+    });
+
+    const prevWf = new Map();
+    wildFish.forEach(w => { if (w.netId) prevWf.set(w.netId, w); });
+    wildFish = (snap.wf || []).map(arr => {
+      const [netId, spId, x, y, facing, size, hp, maxHp, isBoss, stun, coil, slamW, lunge, lungeAng, hurt, giveUp] = arr;
+      const sp = WILD_SPECIES.find(s => s.id === spId) || WILD_SPECIES[0];
+      const old = prevWf.get(netId);
+      return {
+        netId,
+        species: sp,
+        x: old ? old.x : x,
+        y: old ? old.y : y,
+        tx: x,
+        ty: y,
+        facing,
+        size,
+        hp,
+        maxHp,
+        isBoss: Boolean(isBoss),
+        stunTimer: stun ? 0.3 : 0,
+        coilTimer: coil ? 0.3 : 0,
+        slamWindup: slamW || 0,
+        lungeTimer: lunge ? 0.2 : 0,
+        lungeAng: lungeAng || 0,
+        hurtFlash: hurt ? 0.15 : 0,
+        giveUpTimer: giveUp ? 0.5 : 0
+      };
+    });
+
+    pearls = (snap.pr || []).map((arr, idx) => ({ x: arr[0], y: arr[1], bob: idx * 0.9, life: 5, vx: 0, vy: 0 }));
+    run.waveProgress = snap.wp || 0;
+    run.endTransition = snap.et
+      ? { kind: snap.et[0], timer: snap.et[1], maxTimer: snap.et[2] }
+      : null;
+  }
+
+  function startMultiplayerMatch() {
+    const mp = getMP();
+    if (!mp || !isMPHost()) return;
+    const st = mp.getState();
+    const isPvP = st.mode === 'pvp';
+    const startLvl = isPvP ? (st.level || 0) : 0;
+
+    run = {
+      levelIndex: startLvl,
+      waveIndex: 0,
+      stageIndex: isPvP ? 2 : 0,
+      nodeIndex: 0,
+      loopCount: 0,
+      routeHistory: [],
+      availableNodes: [0],
+      waveProgress: 0,
+      pearlsEarned: 0,
+      fishEaten: 0,
+      stagesCleared: 0,
+      maxSize: 12,
+      bossSpawned: false,
+      bossDefeated: false,
+      endTransition: null,
+      pearlChanceBonus: 0,
+      bannerTimer: 3.2
+    };
+
+    players = st.members.map((m, idx) =>
+      makePlayerEntity(idx, m.id, m.name, m.fishId, m.paletteId, isPvP)
+    );
+    mpResults = null;
+    mpGuestWait = null;
+    mp.setPlaying(true);
+    window.audio.setLevel(startLvl);
+
+    mp.broadcastCtrl({ type: 'start', mode: st.mode, levelIndex: startLvl });
+    if (isPvP) {
+      startWaveNode(2, 0);
+    } else {
+      startWaveNode(0, 0);
+    }
+  }
+
+  function handleMPCtrlMessage(msg) {
+    if (!msg || !msg.type) return;
+    if (msg.type === 'wave') {
+      run.levelIndex = msg.levelIndex || 0;
+      run.stageIndex = msg.stageIndex || 0;
+      run.nodeIndex = msg.nodeIndex || 0;
+      run.loopCount = msg.loopCount || 0;
+      run.waveProgress = 0;
+      run.endTransition = null;
+      run.bannerTimer = 3.0;
+      mpGuestWait = null;
+      mpResults = null;
+      scenery = {
+        rocks: [], kelps: [], groves: [], wrecks: [], shells: [], bubbles: [], snow: [],
+        reefs: [], upwellings: [], seamounts: [], jetstreams: [], eddies: [],
+        ...(msg.scenery || {})
+      };
+      for (let i = 0; i < 40; i++) {
+        scenery.bubbles.push({ x: Math.random() * WORLD_W, y: Math.random() * WORLD_H, spd: 12 + Math.random() * 18, r: 1 + Math.floor(Math.random() * 2) });
+      }
+      for (let i = 0; i < 50; i++) {
+        scenery.snow.push({ x: Math.random() * WORLD_W, y: Math.random() * WORLD_H, spd: 5 + Math.random() * 10 });
+      }
+      particles = [];
+      floatTexts = [];
+      shockwaves = [];
+      bubbleClouds = [];
+      isPaused = false;
+      showMapOverlay = false;
+      state = 'playing';
+      window.audio.setLevel(run.levelIndex);
+      const z = getCurrentZone();
+      window.audio.setMode(msg.mode === 'pvp' ? 'sea' : (z.isBossWave ? 'boss' : 'sea'));
+    } else if (msg.type === 'pearl') {
+      saveData.pearls += (msg.amount || 1);
+      writeSave();
+      window.audio.sfxPearl();
+    } else if (msg.type === 'sfx') {
+      if (msg.kind === 'eat') window.audio.sfxEat(0.6);
+      else if (msg.kind === 'hurt') window.audio.sfxHurt();
+      else if (msg.kind === 'dash') window.audio.sfxDash();
+      else if (msg.kind === 'clear') window.audio.sfxLevelClear();
+    } else if (msg.type === 'wait') {
+      mpGuestWait = { en: msg.en || 'WAITING FOR HOST...', et: msg.et || 'OOTAN LOOJAT...' };
+      state = 'mp_wait';
+      window.audio.setMode('menu');
+    } else if (msg.type === 'results') {
+      mpResults = msg.results || null;
+      if (msg.bonusPearls > 0) {
+        saveData.pearls += msg.bonusPearls;
+        writeSave(true);
+      }
+      state = 'mp_results';
+      window.audio.setMode('menu');
+    } else if (msg.type === 'return_lobby') {
+      mpResults = null;
+      mpGuestWait = null;
+      state = 'mp_lobby';
+      window.audio.setMode('menu');
+    }
+  }
+
+  function ensureMPBound() {
+    const mp = getMP();
+    if (!mp) return false;
+    if (!mpBound) {
+      mpBound = true;
+      mp.onEvent((evType, payload) => {
+        if (evType === 'snapshot' && isMPGuest()) {
+          applyGuestSnapshot(payload);
+        } else if (evType === 'ctrl' && payload && payload.from === 'host') {
+          handleMPCtrlMessage(payload.msg);
+        } else if (evType === 'disconnect') {
+          pushToast({
+            kind: 'ach',
+            title: L('ROOM DISCONNECTED', 'ÜHENDUS KATKES'),
+            sub: L('HOST CLOSED THE ROOM', 'RUUMI LOOJA LAHKUS'),
+            color: PALETTE.CORAL
+          });
+          if (['playing', 'mp_wait', 'mp_results'].includes(state)) {
+            state = 'mp_lobby';
+            window.audio.setMode('menu');
+          }
+        }
+      });
+    }
+    if (!mpInitialInviteHandled && typeof window !== 'undefined' && window.__initialRoomCode) {
+      mpInitialInviteHandled = true;
+      const invCode = window.__initialRoomCode;
+      window.__initialRoomCode = null;
+      try {
+        const cleanUrl = window.location.origin + window.location.pathname;
+        window.history.replaceState({}, '', cleanUrl);
+      } catch (_) {}
+      state = 'mp_lobby';
+      mp.joinRoom(invCode, getLocalMPProfile());
+    }
+    return true;
+  }
+
+  function updatePlayingGuest(dt) {
+    if (run.bannerTimer > 0) run.bannerTimer -= dt;
+    if (cam.shake > 0) cam.shake = Math.max(0, cam.shake - dt * 18);
+
+    if (consumeKey('Escape', 'KeyP')) {
+      isPaused = !isPaused;
+      pauseCursor = 0;
+      window.audio.sfxClick();
+      return;
+    }
+    if (isPaused) {
+      if (consumeKey('ArrowUp', 'KeyW')) { pauseCursor = (pauseCursor + 3) % 4; window.audio.sfxClick(); }
+      if (consumeKey('ArrowDown', 'KeyS')) { pauseCursor = (pauseCursor + 1) % 4; window.audio.sfxClick(); }
+      if (consumeKey('Enter', 'Space')) {
+        if (pauseCursor === 0) { isPaused = false; window.audio.sfxClick(); }
+        else if (pauseCursor === 1) { window.audio.toggleMute(); }
+        else {
+          isPaused = false;
+          const mp = getMP();
+          if (mp) mp.leaveRoom();
+          state = 'title';
+          window.audio.setMode('menu');
+          window.audio.sfxClick();
+        }
+      }
+      return;
+    }
+
+    const me = getLocalPlayer();
+    const inp = getPlayerInput(me || { x: WORLD_W / 2, y: WORLD_H / 2 });
+    mpNetTimer += dt;
+    if (inp.dash || mpNetTimer >= 0.04) {
+      mpNetTimer = 0;
+      const mp = getMP();
+      if (mp) mp.sendInputToHost(inp);
+    }
+
+    // Smooth 60 FPS interpolation toward latest Host snapshot
+    const lerpAmt = Math.min(1, 18 * dt);
+    players.forEach(p => {
+      if (typeof p.tx === 'number') {
+        p.x += (p.tx - p.x) * lerpAmt;
+        p.y += (p.ty - p.y) * lerpAmt;
+      }
+      if (p.chompAnim > 0) p.chompAnim = Math.max(0, p.chompAnim - dt * 5);
+    });
+    wildFish.forEach(w => {
+      if (typeof w.tx === 'number') {
+        w.x += (w.tx - w.x) * lerpAmt;
+        w.y += (w.ty - w.y) * lerpAmt;
+      }
+    });
+
+    scenery.bubbles.forEach(b => { b.y -= b.spd * dt; if (b.y < 15) { b.y = WORLD_H - 18; b.x = Math.random() * WORLD_W; } });
+    scenery.snow.forEach(s => { s.x += s.spd * dt; s.y += s.spd * 0.28 * dt; if (s.x > WORLD_W) s.x -= WORLD_W; if (s.y > WORLD_H) s.y = 20; });
+
+    const focus = getCameraFocusPlayer();
+    if (focus) {
+      const targetCamX = Math.max(0, Math.min(WORLD_W - VIEW_W, focus.x - VIEW_W / 2));
+      const targetCamY = Math.max(0, Math.min(WORLD_H - VIEW_H, focus.y - VIEW_H / 2));
+      cam.x += (targetCamX - cam.x) * Math.min(1, 9 * dt);
+      cam.y += (targetCamY - cam.y) * Math.min(1, 9 * dt);
+    }
+  }
   let mapFocus = 0;    // 0: Route nodes, 1: Bottom buttons
   let mapBtn = 1;      // 0: Switch/Abort, 1: Dive
   let endCursor = 0;   // 0: Primary top button, 1: Try Again, 2: Main Menu
@@ -2257,6 +2730,10 @@
     saveData.pearls += count;
     run.pearlsEarned = (run.pearlsEarned || 0) + count;
     writeSave();
+    if (isMPHost()) {
+      const mp = getMP();
+      if (mp) mp.broadcastCtrl({ type: 'pearl', amount: count });
+    }
     return count;
   }
 
@@ -2659,6 +3136,10 @@
     isPaused = false;
     state = 'map';
     window.audio.setMode('menu');
+    if (isMPHost()) {
+      const mp = getMP();
+      if (mp) mp.broadcastCtrl({ type: 'wait', en: 'HOST CHOOSING NEXT SEA ROUTE...', et: 'LOOJA VALIB JÄRGMIST MERETEED...' });
+    }
     saveActiveRun();
   }
 
@@ -2701,21 +3182,35 @@
     }
     const healAmt = (stageIdx > 0 ? 1 : 0) + (zone.entryHeal || 0);
 
-    players.forEach(p => {
+    const isPvP = getMPMode() === 'pvp';
+    const pvpSpawns = [
+      { x: WORLD_W * 0.24, y: WORLD_H * 0.30 },
+      { x: WORLD_W * 0.76, y: WORLD_H * 0.30 },
+      { x: WORLD_W * 0.24, y: WORLD_H * 0.70 },
+      { x: WORLD_W * 0.76, y: WORLD_H * 0.70 }
+    ];
+    players.forEach((p, idx) => {
       if (!p.alive) {
         p.alive = true;
         p.hp = Math.max(1, Math.ceil(p.maxHp * 0.4) + (zone.entryHeal || 0));
       } else if (healAmt > 0) {
         p.hp = Math.min(p.maxHp, p.hp + healAmt);
       }
-      p.invuln = 1.6;
-      p.x = WORLD_W / 2;
-      p.y = WORLD_H * 0.48;
+      p.invuln = 1.8;
+      if (isPvP) {
+        const sp = pvpSpawns[idx % pvpSpawns.length];
+        p.x = sp.x;
+        p.y = sp.y;
+      } else {
+        p.x = WORLD_W / 2 + (idx - (players.length - 1) / 2) * 34;
+        p.y = WORLD_H * 0.48;
+      }
       resolveObstacleCollision(p);
     });
 
-    cam.x = WORLD_W / 2 - VIEW_W / 2;
-    cam.y = WORLD_H * 0.48 - VIEW_H / 2;
+    const camFocus = getCameraFocusPlayer();
+    cam.x = Math.max(0, Math.min(WORLD_W - VIEW_W, (camFocus ? camFocus.x : WORLD_W / 2) - VIEW_W / 2));
+    cam.y = Math.max(0, Math.min(WORLD_H - VIEW_H, (camFocus ? camFocus.y : WORLD_H * 0.48) - VIEW_H / 2));
 
     if (zone.entryPearls > 0 || zone.entryHeal > 0) {
       const bonusMsg = zone.entryPearls > 0
@@ -2731,7 +3226,7 @@
 
     window.audio.setLevel(run.levelIndex);
     window.audio.setStage(stageIdx);
-    if (zone.isBossWave) {
+    if (zone.isBossWave && !isPvP) {
       spawnLevelBoss();
       window.audio.setMode('boss');
       window.audio.sfxBossWarn();
@@ -2740,6 +3235,10 @@
     }
 
     state = 'playing';
+    if (isMPHost()) {
+      broadcastHostWave();
+      broadcastHostSnapshot();
+    }
     saveActiveRun();
   }
 
@@ -2843,6 +3342,7 @@
     const spdMult = (size > avgSize ? (zone.predSpeedMult || 1.0) : 1.0) * (1 + run.loopCount * 0.08);
 
     const spawned = {
+      netId: nextWildId++,
       species: chosen,
       x,
       y,
@@ -2896,9 +3396,11 @@
     const baseSizeByLevel = level.index === 2 ? 116 : (level.index === 1 ? 94 : 72);
     const bossSize = Math.round(baseSizeByLevel * loopScale);
     const baseHpByLevel = level.index === 2 ? 26 : (level.index === 1 ? 22 : 16);
-    const bossHp = baseHpByLevel * (1 + run.loopCount);
+    const coopHpScale = isMPActive() ? (1 + Math.max(0, players.length - 1) * 0.45) : 1;
+    const bossHp = Math.round(baseHpByLevel * (1 + run.loopCount) * coopHpScale);
 
     const boss = {
+      netId: nextWildId++,
       species: bossSpec,
       x: WORLD_W / 2 + 260,
       y: WORLD_H * 0.48,
@@ -2973,8 +3475,14 @@
     }
   }
 
-  // Read Single-Player Movement & Dash Inputs (WASD, Arrows, Touch, Optional Mouse, Gamepad)
+  // Read Single-Player or Remote Peer Movement & Dash Inputs
   function getPlayerInput(player) {
+    if (isMPHost() && player && player.peerId) {
+      const mp = getMP();
+      if (mp && player.peerId !== mp.getState().localId) {
+        return mp.getPeerInput(player.peerId);
+      }
+    }
     let dx = 0;
     let dy = 0;
     let dash = false;
@@ -3066,6 +3574,10 @@
 
   // Main Gameplay Update
   function updatePlaying(dt) {
+    if (isMPGuest()) {
+      updatePlayingGuest(dt);
+      return;
+    }
     const zone = getCurrentZone();
     if (run.bannerTimer > 0) run.bannerTimer -= dt;
     if (cam.shake > 0) cam.shake = Math.max(0, cam.shake - dt * 18);
@@ -3079,6 +3591,28 @@
       if (endTr.timer <= 0) {
         const finishedKind = endTr.kind;
         run.endTransition = null;
+        if (isMPHost() && (finishedKind === 'pvpwin' || finishedKind === 'gameover' || finishedKind === 'victory')) {
+          const isPvP = getMPMode() === 'pvp';
+          const winTitleEn = isPvP
+            ? 'PVP ARENA FINISHED!'
+            : (finishedKind === 'victory' ? 'CO-OP VICTORY! 3 SEAS CLEARED!' : 'CO-OP TEAM WIPE!');
+          const winTitleEt = isPvP
+            ? 'PVP AREEN LÕPPENUD!'
+            : (finishedKind === 'victory' ? 'TIIMI VÕIT! 3 MERD LÄBITUD!' : 'TIIM LANGES SÜGAVIKKU!');
+          mpResults = buildMPResults(isPvP, winTitleEn, winTitleEt);
+          const bonusPearls = isPvP ? 6 : (finishedKind === 'victory' ? 15 : 3);
+          saveData.pearls += bonusPearls;
+          writeSave(true);
+          const mp = getMP();
+          if (mp) {
+            mp.setPlaying(false);
+            mp.broadcastCtrl({ type: 'results', results: mpResults, bonusPearls });
+          }
+          mpCursor = 0;
+          state = 'mp_results';
+          window.audio.setMode('menu');
+          return;
+        }
         if (finishedKind === 'gameover') {
           clearActiveRun();
           submitVerifiedRun(false);
@@ -3086,6 +3620,10 @@
           window.audio.setMode('menu');
         } else if (finishedKind === 'levelclear') {
           state = 'levelclear';
+          if (isMPHost()) {
+            const mp = getMP();
+            if (mp) mp.broadcastCtrl({ type: 'wait', en: 'LEVEL CLEAR! HOST ADVANCING...', et: 'TASE LÄBITUD! LOOJA JÄTKAB...' });
+          }
           saveActiveRun();
           window.audio.setMode('menu');
         } else if (finishedKind === 'victory') {
@@ -3401,12 +3939,99 @@
       }
     }
 
-    // Camera follow
+    // PvP Arena Player-vs-Player Combat (Swallow >= 1.18x smaller rivals, or Dash Tail-Bite!)
+    if (getMPMode() === 'pvp' && !run.endTransition) {
+      const living = players.filter(p => p.alive);
+      for (let i = 0; i < living.length; i++) {
+        const a = living[i];
+        if (!a.alive) continue;
+        for (let j = i + 1; j < living.length; j++) {
+          const b = living[j];
+          if (!b.alive) continue;
+          const aVis = getVisualSize(a.size);
+          const bVis = getVisualSize(b.size);
+          const dx = Math.abs(a.x - b.x);
+          const dy = Math.abs(a.y - b.y);
+          const reachX = (aVis + bVis) * 0.36;
+          const reachY = (aVis + bVis) * 0.27;
+          if (dx >= reachX || dy >= reachY) continue;
+
+          // Swallow whole if >= 18% larger
+          if (a.size >= b.size * 1.18 && b.invuln <= 0) {
+            b.hp = 0;
+            b.alive = false;
+            b.deathReason = L(`${a.name} ATE YOU!`, `${a.name} SÕI SU ÄRA!`);
+            a.size = Math.min(155, a.size + Math.max(4.5, b.size * 0.22));
+            a.chompAnim = 1.0;
+            a.kills = (a.kills || 0) + 1;
+            cam.shake = Math.max(cam.shake, 5.5);
+            window.audio.sfxGrowTier();
+            spawnParticles(b.x, b.y, 24, [PALETTE.WHITE, PALETTE.SWE_GOLD, PALETTE.CORAL], 110);
+            shockwaves.push({ x: b.x, y: b.y, r: 8, maxR: 54, life: 0.34, col: PALETTE.SWE_GOLD });
+            addFloatText(b.x, b.y - 14, L(`${a.name} ATE ${b.name}!`, `${a.name} SÕI ${b.name}!`), PALETTE.SWE_GOLD);
+            continue;
+          }
+          if (b.size >= a.size * 1.18 && a.invuln <= 0) {
+            a.hp = 0;
+            a.alive = false;
+            a.deathReason = L(`${b.name} ATE YOU!`, `${b.name} SÕI SU ÄRA!`);
+            b.size = Math.min(155, b.size + Math.max(4.5, a.size * 0.22));
+            b.chompAnim = 1.0;
+            b.kills = (b.kills || 0) + 1;
+            cam.shake = Math.max(cam.shake, 5.5);
+            window.audio.sfxGrowTier();
+            spawnParticles(a.x, a.y, 24, [PALETTE.WHITE, PALETTE.SWE_GOLD, PALETTE.CORAL], 110);
+            shockwaves.push({ x: a.x, y: a.y, r: 8, maxR: 54, life: 0.34, col: PALETTE.SWE_GOLD });
+            addFloatText(a.x, a.y - 14, L(`${b.name} ATE ${a.name}!`, `${b.name} SÕI ${a.name}!`), PALETTE.SWE_GOLD);
+            break;
+          }
+
+          // Dash Tail-Bite between similarly sized rivals (or David vs Goliath!)
+          const applyDashBite = (att, def) => {
+            if (att.dashTimer <= 0 || def.invuln > 0) return false;
+            const behindDef = (att.x - def.x) * def.facing < 0;
+            if (!behindDef && att.size < def.size * 0.92) return false;
+            def.hp = Math.max(0, def.hp - 1);
+            def.invuln = 1.2;
+            att.dashTimer = 0;
+            att.size = Math.min(155, att.size + 2.2);
+            const ang = Math.atan2(def.y - att.y, def.x - att.x);
+            def.vx = Math.cos(ang) * 165;
+            def.vy = Math.sin(ang) * 165;
+            att.vx = -Math.cos(ang) * 90;
+            att.vy = -Math.sin(ang) * 90;
+            window.audio.sfxTailBite();
+            spawnParticles(def.x, def.y, 12, [PALETTE.WHITE, PALETTE.CORAL], 85);
+            addFloatText(def.x, def.y - 12, L('TAIL BITE!', 'SABAHAMMUSTUS!'), PALETTE.SWE_GOLD);
+            if (def.hp <= 0) {
+              def.alive = false;
+              att.kills = (att.kills || 0) + 1;
+              def.deathReason = L(`${att.name} KO'D YOU!`, `${att.name} ALISTAS SU!`);
+            }
+            return true;
+          };
+          if (!applyDashBite(a, b)) applyDashBite(b, a);
+        }
+      }
+
+      // PvP Last Fish Standing check
+      const remaining = players.filter(p => p.alive);
+      if (players.length >= 2 && remaining.length <= 1) {
+        const winner = remaining[0];
+        if (winner) {
+          addFloatText(winner.x, winner.y - 18, L(`${winner.name} WINS!`, `${winner.name} VÕITIS!`), PALETTE.SWE_GOLD);
+        }
+        window.audio.sfxLevelClear();
+        run.endTransition = { kind: 'pvpwin', timer: 2.5, maxTimer: 2.5 };
+      }
+    }
+
+    // Camera follow (independent local player camera; spectates living teammate/rival when knocked out)
     const activeAlive = players.filter(p => p.alive);
-    if (activeAlive.length > 0) {
-      const p0 = activeAlive[0];
-      const targetCamX = Math.max(0, Math.min(WORLD_W - VIEW_W, p0.x - VIEW_W / 2));
-      const targetCamY = Math.max(0, Math.min(WORLD_H - VIEW_H, p0.y - VIEW_H / 2));
+    const camTarget = getCameraFocusPlayer();
+    if (camTarget) {
+      const targetCamX = Math.max(0, Math.min(WORLD_W - VIEW_W, camTarget.x - VIEW_W / 2));
+      const targetCamY = Math.max(0, Math.min(WORLD_H - VIEW_H, camTarget.y - VIEW_H / 2));
       cam.x += (targetCamX - cam.x) * Math.min(1, 7 * dt);
       cam.y += (targetCamY - cam.y) * Math.min(1, 7 * dt);
     }
@@ -4123,9 +4748,10 @@
       return;
     }
 
-    // Check Wave / Boss Clear -> Hold on map for ~2s celebration before transitioning to menu
-    const quota = zone.quota * (1 + run.loopCount * 0.50);
-    const waveDone = zone.isBossWave ? run.bossDefeated : (run.waveProgress >= quota);
+    // Check Wave / Boss Clear -> Hold on map for ~2s celebration before transitioning to menu (disabled in PvP Arena)
+    const coopQuotaMult = getMPMode() === 'coop' ? (1 + Math.max(0, players.length - 1) * 0.35) : 1;
+    const quota = zone.quota * (1 + run.loopCount * 0.50) * coopQuotaMult;
+    const waveDone = getMPMode() !== 'pvp' && (zone.isBossWave ? run.bossDefeated : (run.waveProgress >= quota));
     if (!run.endTransition && waveDone) {
       run.stagesCleared = (run.stagesCleared || 0) + 1;
       if (players[0] && players[0].size > (run.maxSize || 0)) {
@@ -4184,6 +4810,15 @@
         run.endTransition = { kind: 'stageclear', timer: 1.9, maxTimer: 1.9 };
       }
     }
+
+    // Host broadcasts compressed 20 Hz state snapshots to all Guests over WebRTC
+    if (isMPHost()) {
+      mpNetTimer += dt;
+      if (mpNetTimer >= 0.05) {
+        mpNetTimer = 0;
+        broadcastHostSnapshot();
+      }
+    }
   }
 
   function openDraftScreen() {
@@ -4191,6 +4826,10 @@
     draftChoices = shuffled.slice(0, 3);
     draftCursor = 0;
     state = 'draft';
+    if (isMPHost()) {
+      const mp = getMP();
+      if (mp) mp.broadcastCtrl({ type: 'wait', en: 'HOST PICKING TEAM MUTATION...', et: 'LOOJA VALIB TIIMI MUTATSIOONI...' });
+    }
     saveActiveRun();
     window.audio.sfxSelect();
   }
@@ -4664,6 +5303,10 @@
       ctx.restore();
 
       const labelY = py - Math.round(drawSize * 0.34) - 9;
+      if (isMPActive()) {
+        const slotCol = MP_SLOT_COLORS[(p.slot || 0) % MP_SLOT_COLORS.length];
+        drawPixelText(ctx, `${p.name} ${Math.round(p.size)}`, px, labelY - (p.hidden ? 8 : 0), 1, slotCol, 'center');
+      }
       if (p.hidden) {
         drawPixelText(ctx, L('HIDDEN', 'PEIDUS'), px, labelY, 1, PALETTE.MOSS_GREEN, 'center');
       }
@@ -4676,6 +5319,26 @@
         ctx.fillRect(px - 6, py + Math.round(drawSize * 0.3) + 4, Math.round(12 * ratio), 1);
       }
     });
+
+    // Off-screen teammate / rival directional pointers in Online Multiplayer
+    if (isMPActive()) {
+      const me = getLocalPlayer();
+      players.forEach(p => {
+        if (!p.alive || (me && p.peerId === me.peerId)) return;
+        const px = p.x - cx;
+        const py = p.y - cy;
+        if (px >= 10 && px <= VIEW_W - 10 && py >= 28 && py <= VIEW_H - 10) return;
+        const ang = Math.atan2(py - VIEW_H / 2, px - VIEW_W / 2);
+        const edgeX = Math.max(18, Math.min(VIEW_W - 18, VIEW_W / 2 + Math.cos(ang) * (VIEW_W / 2 - 18)));
+        const edgeY = Math.max(36, Math.min(VIEW_H - 14, VIEW_H / 2 + Math.sin(ang) * (VIEW_H / 2 - 20)));
+        const col = MP_SLOT_COLORS[(p.slot || 0) % MP_SLOT_COLORS.length];
+        ctx.fillStyle = PALETTE.BLACK;
+        ctx.fillRect(Math.round(edgeX) - 6, Math.round(edgeY) - 5, 12, 10);
+        ctx.strokeStyle = col;
+        ctx.strokeRect(Math.round(edgeX) - 5.5, Math.round(edgeY) - 4.5, 11, 9);
+        drawPixelText(ctx, `P${(p.slot || 0) + 1}`, Math.round(edgeX), Math.round(edgeY) - 3, 1, col, 'center');
+      });
+    }
 
     shockwaves.forEach(sw => {
       ctx.strokeStyle = sw.col || PALETTE.WHITE;
@@ -4741,13 +5404,18 @@
     const doRestart = () => {
       isPaused = false;
       window.audio.sfxSelect();
-      startNewRun();
+      if (isMPHost()) startMultiplayerMatch();
+      else startNewRun();
     };
     const doExit = () => {
       writeSave();
       saveActiveRun();
       isPaused = false;
       run.endTransition = null;
+      if (isMPActive()) {
+        const mp = getMP();
+        if (mp) mp.leaveRoom();
+      }
       titleCursor = 0;
       state = 'title';
       window.audio.setMode('menu');
@@ -4819,7 +5487,7 @@
 
   // Puutetundlik juhtkang ja sööstunupp mobiilile (sunnitud rõhtpaigutus)
   function renderTouchControls() {
-    const p1 = players[0];
+    const p1 = getLocalPlayer();
     if (!p1) return;
 
     const jx = Math.round(touchJoy.active ? touchJoy.startX : 38);
@@ -4884,7 +5552,7 @@
     const stages = level.stages;
 
     if (isMobileUI) {
-      const p1 = players[0] || { size: 12, hp: 3, maxHp: 3 };
+      const p1 = getLocalPlayer() || { size: 12, hp: 3, maxHp: 3 };
       drawPixelText(ctx, `${Math.round(p1.size)}CM`, 5, 3, 1, PALETTE.SWE_GOLD);
       const shownHearts = Math.min(6, p1.maxHp);
       for (let h = 0; h < shownHearts; h++) {
@@ -4955,8 +5623,8 @@
       return;
     }
 
-    // Desktop single-player HUD
-    const p1 = players[0] || { species: PLAYABLE_SPECIES[0], skin: FISH_PALETTES[0], size: 12, hp: 3, maxHp: 3 };
+    // Desktop HUD (uses local player in both Solo and Online Multiplayer)
+    const p1 = getLocalPlayer() || { species: PLAYABLE_SPECIES[0], skin: FISH_PALETTES[0], size: 12, hp: 3, maxHp: 3 };
     drawPixelText(ctx, `${fishName(p1.species)} ${Math.round(p1.size)}CM`, 6, 3, 1, p1.skin.badge || PALETTE.WHITE);
     const shownHearts = Math.min(8, p1.maxHp);
     for (let h = 0; h < shownHearts; h++) {
@@ -5023,24 +5691,33 @@
     if (run.endTransition) {
       const tr = run.endTransition;
       const isDead = tr.kind === 'gameover';
-      const pDeath = players[0] && players[0].deathReason;
-      const titleTxt = isDead
-        ? L('FALLEN IN THE DEEP!', 'LANGESID SÜGAVIKUS!')
-        : (tr.kind === 'victory'
-          ? L('VICTORY! 3 SEAS CONQUERED!', 'VÕIT! 3 MERD ALISTATUD!')
-          : (tr.kind === 'levelclear'
-            ? L(`LEVEL ${level.index + 1}/3 CLEAR!`, `TASE ${level.index + 1}/3 LÄBITUD!`)
-            : (tr.kind === 'bossdraft'
-              ? L('BOSS DEFEATED!', 'BOSS ALISTATUD!')
-              : L(`STAGE ${(run.stageIndex || 0) + 1}/${stages.length} CLEAR!`, `ETAPP ${(run.stageIndex || 0) + 1}/${stages.length} LÄBITUD!`))));
-      const subTxt = isDead
-        ? (pDeath || L('YOU WERE EATEN!', 'SIND SÖÖDI ÄRA!'))
-        : (tr.kind === 'stageclear'
-          ? L(`${zoneName(zone)} COMPLETE`, `${zoneName(zone)} LÄBITUD`)
-          : L(`${lvlBoss(level)} DEFEATED!`, `${lvlBoss(level)} ALISTATUD!`));
+      const isPvpWin = tr.kind === 'pvpwin';
+      const lp = getLocalPlayer();
+      const pDeath = lp && lp.deathReason;
+      const titleTxt = isPvpWin
+        ? L('PVP ROUND COMPLETE!', 'PVP VOOR LÕPPENUD!')
+        : (isDead
+          ? L('FALLEN IN THE DEEP!', 'LANGESID SÜGAVIKUS!')
+          : (tr.kind === 'victory'
+            ? L('VICTORY! 3 SEAS CONQUERED!', 'VÕIT! 3 MERD ALISTATUD!')
+            : (tr.kind === 'levelclear'
+              ? L(`LEVEL ${level.index + 1}/3 CLEAR!`, `TASE ${level.index + 1}/3 LÄBITUD!`)
+              : (tr.kind === 'bossdraft'
+                ? L('BOSS DEFEATED!', 'BOSS ALISTATUD!')
+                : L(`STAGE ${(run.stageIndex || 0) + 1}/${stages.length} CLEAR!`, `ETAPP ${(run.stageIndex || 0) + 1}/${stages.length} LÄBITUD!`)))));
+      const subTxt = isPvpWin
+        ? L('TALLYING ARENA SCORES...', 'ARVUTAN AREENI TULEMUSI...')
+        : (isDead
+          ? (pDeath || L('YOU WERE EATEN!', 'SIND SÖÖDI ÄRA!'))
+          : (tr.kind === 'stageclear'
+            ? L(`${zoneName(zone)} COMPLETE`, `${zoneName(zone)} LÄBITUD`)
+            : L(`${lvlBoss(level)} DEFEATED!`, `${lvlBoss(level)} ALISTATUD!`)));
       drawPanel(82, 38, 316, 38, PALETTE.BLACK, isDead ? PALETTE.CORAL : PALETTE.SWE_GOLD, isDead ? PALETTE.LAT_CARMINE : PALETTE.BLUE);
       drawPixelText(ctx, titleTxt, 240, 46, 1, isDead ? PALETTE.CORAL : PALETTE.SWE_GOLD, 'center');
       drawPixelText(ctx, subTxt, 240, 61, 1, PALETTE.WHITE, 'center');
+    } else if (isMPActive() && !p1.alive && players.some(p => p.alive)) {
+      drawPanel(130, 32, 220, 20, PALETTE.BLACK, PALETTE.ICE_BLUE, PALETTE.BLUE);
+      drawPixelText(ctx, getMPMode() === 'pvp' ? L('KNOCKED OUT - SPECTATING', 'VÄLJAS - VAATLEJA') : L('SPECTATING TEAM...', 'VAATLED TIIMI...'), 240, 39, 1, PALETTE.ICE_BLUE, 'center');
     } else if (run.bannerTimer > 0) {
       drawPanel(82, 40, 316, 44, PALETTE.BLACK, PALETTE.WHITE, PALETTE.BLUE);
       drawPixelText(ctx, L(`LVL ${level.index + 1}/3 - STAGE ${(run.stageIndex || 0) + 1}/${stages.length}: ${zoneName(zone)}`, `TASE ${level.index + 1}/3 - ETAPP ${(run.stageIndex || 0) + 1}/${stages.length}: ${zoneName(zone)}`), 240, 46, 1, PALETTE.WHITE, 'center');
@@ -5432,12 +6109,12 @@
       const cloud = typeof window !== 'undefined' ? window.__fishCloud : null;
       const cloudOn = !!(cloud && cloud.isSignedIn());
       const mobItems = [
-        { label: canResume ? L('NEW GAME', 'UUS MÄNG') : L('PLAY', 'MÄNGI'), action: () => { state = 'lobby'; window.audio.sfxSelect(); } },
+        { label: canResume ? L('NEW GAME', 'UUS MÄNG') : L('PLAY', 'MÄNGI'), action: () => { lobbyReturn = 'title'; state = 'lobby'; window.audio.sfxSelect(); } },
+        { label: L('ONLINE', 'VÕRK'), gold: true, action: () => { mpCursor = 0; state = 'mp_lobby'; window.audio.sfxSelect(); } },
         { label: L('SHRINE', 'PÜHAMU'), action: () => { shrinePage = 0; state = 'shrine'; window.audio.sfxSelect(); } },
         { label: L('CODEX', 'KALAD'), action: () => { codexPage = 0; state = 'codex'; window.audio.sfxSelect(); } },
         { label: L(`ACH ${achDone}/${ACHIEVEMENTS.length}`, `SAAV ${achDone}/${ACHIEVEMENTS.length}`), gold: true, action: () => { achPage = 0; state = 'achievements'; window.audio.sfxSelect(); } },
-        { label: 'TOP 10', gold: true, action: openLeaderboardScreen },
-        { label: cloudOn ? L('CLOUD OK', 'PILV OK') : L('CLOUD', 'PILV'), gold: cloudOn, action: () => { if (cloudOn) openLeaderboardScreen(); else triggerCloudSignIn(); } }
+        { label: cloudOn ? 'TOP10*' : 'TOP 10', gold: true, action: openLeaderboardScreen }
       ];
 
       const areaY = canResume ? 86 : 56;
@@ -5500,7 +6177,8 @@
       });
     }
     items.push(
-      { label: canResume ? L('NEW GAME', 'UUS MÄNG') : L('PLAY GAME', 'SUKELDU MÄNGIMA'), action: () => { lobbyFocus = 0; lobbyBtn = 1; state = 'lobby'; window.audio.sfxSelect(); } },
+      { label: canResume ? L('NEW GAME', 'UUS MÄNG') : L('PLAY GAME', 'SUKELDU MÄNGIMA'), action: () => { lobbyReturn = 'title'; lobbyFocus = 0; lobbyBtn = 1; state = 'lobby'; window.audio.sfxSelect(); } },
+      { label: L('ONLINE MULTIPLAYER (2-4P)', 'VÕRGUMÄNG (2-4 MÄNGIJAT)'), isMp: true, action: () => { mpCursor = 0; state = 'mp_lobby'; window.audio.sfxSelect(); } },
       { label: L(`PEARL SHRINE [${saveData.pearls} PEARLS]`, `HÕBEVALGE PÜHAMU [${saveData.pearls} PÄRLIT]`), action: () => { state = 'shrine'; window.audio.sfxSelect(); } },
       { label: L('SEA SPECIES CODEX', 'MERELIIKIDE KOGU'), action: () => { codexPage = 0; codexCursor = 2; state = 'codex'; window.audio.sfxSelect(); } },
       { label: L(`ACHIEVEMENTS [${achDone}/${ACHIEVEMENTS.length}]`, `SAAVUTUSED [${achDone}/${ACHIEVEMENTS.length}]`), isAch: true, action: () => { achPage = 0; achCursor = 1; state = 'achievements'; window.audio.sfxSelect(); } }
@@ -5605,17 +6283,17 @@
     drawPixelText(ctx, L('BALTIC SEA -> NORTH SEA -> ATLANTIC OCEAN', 'LÄÄNEMERI -> PÕHJAMERI -> ATLANDI OOKEAN'), VIEW_W / 2, 50, 1, PALETTE.ICE_BLUE, 'center');
     drawPixelText(ctx, L('EAT FISH * UNLOCK SPECIES & COLORS * BEAT BOSSES!', 'SÖÖ KALU * AVA LIIKE & VÄRVE * ALISTA BOSSID!'), VIEW_W / 2, 64, 1, PALETTE.SWE_GOLD, 'center');
 
-    const startY = canResume ? 88 : 92;
-    const stepY = canResume ? 26 : 31;
-    const bw = canResume ? 276 : 260;
+    const startY = canResume ? 86 : 89;
+    const stepY = canResume ? 22 : 26;
+    const bw = canResume ? 280 : 272;
     const bx = Math.round((VIEW_W - bw) / 2);
-    const bh = canResume ? 22 : 25;
+    const bh = canResume ? 19 : 22;
 
     items.forEach((it, idx) => {
       const by = startY + idx * stepY;
       const sel = idx === titleCursor;
-      const borderCol = sel ? PALETTE.WHITE : (it.isResume ? PALETTE.SWE_GOLD : PALETTE.BLUE);
-      const textCol = sel ? PALETTE.WHITE : ((it.isAch || it.isResume) ? PALETTE.SWE_GOLD : PALETTE.WHITE);
+      const borderCol = sel ? PALETTE.WHITE : ((it.isResume || it.isMp) ? PALETTE.SWE_GOLD : PALETTE.BLUE);
+      const textCol = sel ? PALETTE.WHITE : ((it.isAch || it.isResume || it.isMp) ? PALETTE.SWE_GOLD : PALETTE.WHITE);
       drawPanel(bx, by, bw, bh, sel ? PALETTE.BLUE : PALETTE.ABYSS, borderCol, PALETTE.BLACK);
       drawPixelText(ctx, sel ? `> ${it.label} <` : it.label, VIEW_W / 2, by + Math.round((bh - 7) / 2), 1, textCol, 'center');
       registerBtn(bx, by, bw, bh, () => {
@@ -5674,8 +6352,24 @@
         window.audio.sfxHurt();
         return;
       }
+      saveData.selectedFish = spec.id;
+      saveData.selectedPalette = pal.id;
+      writeSave();
       window.audio.sfxSelect();
+      if (lobbyReturn === 'mp_lobby') {
+        const mp = getMP();
+        if (mp && mp.getState().active) mp.updateLocalProfile(getLocalMPProfile());
+        lobbyReturn = 'title';
+        state = 'mp_lobby';
+        return;
+      }
       startNewRun();
+    };
+    const exitLobby = () => {
+      const dest = lobbyReturn || 'title';
+      lobbyReturn = 'title';
+      state = dest;
+      window.audio.sfxClick();
     };
 
     if (isMobileUI) {
@@ -5745,10 +6439,11 @@
       const botY = VIEW_H - 30;
       drawPanel(6, botY, 70, 25, PALETTE.BLACK, PALETTE.BLUE, PALETTE.BLACK);
       drawPixelText(ctx, L('BACK', 'TAGASI'), 41, botY + 9, 1, PALETTE.WHITE, 'center');
-      registerBtn(6, botY, 70, 25, () => { state = 'title'; window.audio.sfxClick(); });
+      registerBtn(6, botY, 70, 25, exitLobby);
 
       drawPanel(82, botY, VIEW_W - 88, 25, canStart ? PALETTE.BLUE : PALETTE.DARK_NAVY, canStart ? PALETTE.WHITE : PALETTE.DEEP_BLUE, PALETTE.BLACK);
-      drawPixelText(ctx, canStart ? L('DIVE!', 'SUKELDU!') : L('LOCKED!', 'LUKUS!'), 82 + (VIEW_W - 88) / 2, botY + 5, 2, canStart ? PALETTE.WHITE : PALETTE.SILVER, 'center');
+      const diveLblMob = lobbyReturn === 'mp_lobby' ? L('CONFIRM', 'KINNITA') : L('DIVE!', 'SUKELDU!');
+      drawPixelText(ctx, canStart ? diveLblMob : L('LOCKED!', 'LUKUS!'), 82 + (VIEW_W - 88) / 2, botY + 5, 2, canStart ? PALETTE.WHITE : PALETTE.SILVER, 'center');
       registerBtn(82, botY, VIEW_W - 88, 25, tryDive);
       return;
     }
@@ -5771,10 +6466,10 @@
       window.audio.sfxClick();
     }
     if (consumeKey('KeyT')) { mouseControl = !mouseControl; window.audio.sfxClick(); }
-    if (consumeKey('Escape')) { state = 'title'; window.audio.sfxClick(); return; }
+    if (consumeKey('Escape')) { exitLobby(); return; }
     if (consumeKey('Space', 'Enter')) {
       if (lobbyFocus === 2) { mouseControl = !mouseControl; window.audio.sfxClick(); }
-      else if (lobbyFocus === 3 && lobbyBtn === 0) { state = 'title'; window.audio.sfxClick(); return; }
+      else if (lobbyFocus === 3 && lobbyBtn === 0) { exitLobby(); return; }
       else { tryDive(); return; }
     }
 
@@ -5869,10 +6564,13 @@
     const diveBtnSel = lobbyFocus === 3 && lobbyBtn === 1;
     drawPanel(14, 233, 118, 27, backBtnSel ? PALETTE.BLUE : PALETTE.BLACK, backBtnSel ? PALETTE.SWE_GOLD : PALETTE.BLUE, PALETTE.BLACK);
     drawPixelText(ctx, L('[ESC] BACK', '[ESC] TAGASI'), 73, 243, 1, PALETTE.WHITE, 'center');
-    registerBtn(14, 233, 118, 27, () => { state = 'title'; window.audio.sfxClick(); });
+    registerBtn(14, 233, 118, 27, exitLobby);
 
     drawPanel(144, 233, 322, 27, canStart ? PALETTE.BLUE : PALETTE.DARK_NAVY, diveBtnSel ? PALETTE.SWE_GOLD : (canStart ? PALETTE.WHITE : PALETTE.DEEP_BLUE), PALETTE.BLACK);
-    drawPixelText(ctx, canStart ? L('[SPACE / ENTER] DIVE IN!', '[TÜHIK / ENTER] SUKELDU MÄNGIMA!') : L('SELECT AN UNLOCKED FISH & PALETTE!', 'VALI AVATUD KALA JA VÄRVIPALETT!'), 305, 243, 1, canStart ? PALETTE.WHITE : PALETTE.CORAL, 'center');
+    const deskDiveLbl = lobbyReturn === 'mp_lobby'
+      ? L('[SPACE / ENTER] CONFIRM FISH!', '[TÜHIK / ENTER] KINNITA KALA!')
+      : L('[SPACE / ENTER] DIVE IN!', '[TÜHIK / ENTER] SUKELDU MÄNGIMA!');
+    drawPixelText(ctx, canStart ? deskDiveLbl : L('SELECT AN UNLOCKED FISH & PALETTE!', 'VALI AVATUD KALA JA VÄRVIPALETT!'), 305, 243, 1, canStart ? PALETTE.WHITE : PALETTE.CORAL, 'center');
     registerBtn(144, 233, 322, 27, tryDive);
   }
 
@@ -6315,6 +7013,402 @@
     drawPanel(150, 232, 318, 28, achCursor === 1 ? PALETTE.BLUE : PALETTE.DARK_NAVY, achCursor === 1 ? PALETTE.SWE_GOLD : PALETTE.WHITE, PALETTE.BLACK);
     drawPixelText(ctx, L(`PAGE ${achPage + 1}/${totalPages} - SWITCH PAGE >`, `LEHT ${achPage + 1}/${totalPages} - VAHETA LEHTE >`), 309, 242, 1, PALETTE.WHITE, 'center');
     registerBtn(150, 232, 318, 28, () => { achCursor = 1; achPage = (achPage + 1) % totalPages; window.audio.sfxClick(); });
+  }
+
+  // Online Multiplayer Lobby (2-4P WebRTC P2P — Host / Join / Room Code / Co-op & PvP toggle)
+  function updateAndRenderMPLobby() {
+    uiButtons = [];
+    ctx.fillStyle = PALETTE.ABYSS;
+    ctx.fillRect(0, 0, VIEW_W, VIEW_H);
+
+    ensureMPBound();
+    const mp = getMP();
+    const st = mp ? mp.getState() : { active: false, status: 'idle', error: 'offline', members: [] };
+
+    const doCopyLink = () => {
+      if (!st.url) return;
+      try {
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          navigator.clipboard.writeText(st.url).catch(() => {});
+        }
+      } catch (_) {}
+      window.audio.sfxSelect();
+      pushToast({
+        kind: 'ach',
+        title: L('INVITE LINK COPIED!', 'KUTSELINK KOPEERITUD!'),
+        sub: `ROOM ${st.code}`,
+        color: PALETTE.SWE_GOLD
+      });
+    };
+
+    const doHost = () => {
+      if (!mp) return;
+      window.audio.sfxSelect();
+      mp.hostRoom(getLocalMPProfile());
+    };
+
+    const doJoinPrompt = () => {
+      if (!mp) return;
+      window.audio.sfxSelect();
+      if (typeof window !== 'undefined' && typeof window.openRoomModal === 'function') {
+        window.openRoomModal({ lang: currentLang }).then(code => {
+          if (code) mp.joinRoom(code, getLocalMPProfile());
+        });
+      }
+    };
+
+    const doFishPicker = () => {
+      lobbyReturn = 'mp_lobby';
+      lobbyFocus = 0;
+      lobbyBtn = 1;
+      state = 'lobby';
+      window.audio.sfxSelect();
+    };
+
+    const doLeave = () => {
+      if (mp && st.active) mp.leaveRoom();
+      state = 'title';
+      window.audio.sfxClick();
+    };
+
+    const mpErrorText = (code) => {
+      if (code === 'room_not_found') return L('ROOM NOT FOUND!', 'RUUMI EI LEITUD!');
+      if (code === 'room_expired') return L('ROOM EXPIRED!', 'RUUM ON AEGUNUD!');
+      if (code === 'firestore_rules') return L('ENABLE ROOMS IN FIRESTORE RULES', 'LISA ROOMS FIRESTORE REEGLITESSE');
+      if (code === 'host_disconnected') return L('HOST LEFT THE ROOM', 'LOOJA SULGES RUUMI');
+      if (code === 'connection_failed') return L('P2P CONNECTION FAILED (NAT)', 'P2P ÜHENDUS EBAÕNNESTUS');
+      return L('CONNECTION ERROR', 'ÜHENDUSE VIGA');
+    };
+
+    // Sub-view A: Not yet in a room (Host or Join)
+    if (!st.active) {
+      const actions = [
+        { label: L('HOST NEW ROOM (2-4P)', 'LOO UUS RUUM (2-4M)'), primary: true, fn: doHost },
+        { label: L('JOIN WITH 4-LETTER CODE', 'LIITU 4-TÄHELISE KOODIGA'), fn: doJoinPrompt },
+        { label: L('CHOOSE FISH & COLOR', 'VALI KALA JA VÄRV'), fn: doFishPicker },
+        { label: L('[ESC] BACK TO MENU', '[ESC] TAGASI MENÜÜSSE'), fn: doLeave }
+      ];
+      if (!isMobileUI) {
+        if (consumeKey('ArrowUp', 'KeyW')) { mpCursor = (mpCursor + actions.length - 1) % actions.length; window.audio.sfxClick(); }
+        if (consumeKey('ArrowDown', 'KeyS')) { mpCursor = (mpCursor + 1) % actions.length; window.audio.sfxClick(); }
+        if (consumeKey('Escape')) { doLeave(); return; }
+        if (consumeKey('Enter', 'Space')) { actions[mpCursor].fn(); return; }
+      }
+
+      if (isMobileUI) {
+        drawPanel(6, 5, VIEW_W - 12, 22, PALETTE.BLACK, PALETTE.WHITE, PALETTE.BLUE);
+        drawPixelText(ctx, L('ONLINE MULTIPLAYER (2-4P)', 'VÕRGUMÄNG (2-4 MÄNGIJAT)'), VIEW_W / 2, 13, 1, PALETTE.SWE_GOLD, 'center');
+        if (st.error) {
+          drawPixelText(ctx, mpErrorText(st.error), VIEW_W / 2, 31, 1, PALETTE.CORAL, 'center');
+        }
+        const startY = st.error ? 42 : 34;
+        const stepY = 34;
+        actions.forEach((a, idx) => {
+          const by = startY + idx * stepY;
+          drawPanel(12, by, VIEW_W - 24, 28, a.primary ? PALETTE.BLUE : PALETTE.DARK_NAVY, a.primary ? PALETTE.SWE_GOLD : PALETTE.BLUE, PALETTE.BLACK);
+          drawPixelText(ctx, a.label, VIEW_W / 2, by + 10, 1, PALETTE.WHITE, 'center');
+          registerBtn(12, by, VIEW_W - 24, 28, a.fn);
+        });
+        return;
+      }
+
+      drawPanel(16, 10, 448, 34, PALETTE.BLACK, PALETTE.WHITE, PALETTE.BLUE);
+      drawPixelText(ctx, L('ONLINE MULTIPLAYER (2-4 PLAYERS)', 'VÕRGUMÄNG (2-4 MÄNGIJAT)'), VIEW_W / 2, 17, 1, PALETTE.SWE_GOLD, 'center');
+      drawPixelText(ctx, L('P2P ROOMS: PLAY CO-OP ACROSS 3 SEAS OR PVP ARENA!', 'P2P RUUMID: MÄNGI KOOSTÖÖD VÕI PVP AREENIL!'), VIEW_W / 2, 30, 1, PALETTE.ICE_BLUE, 'center');
+
+      if (st.error) {
+        drawPanel(60, 50, 360, 20, PALETTE.BLACK, PALETTE.CORAL, PALETTE.LAT_CARMINE);
+        drawPixelText(ctx, mpErrorText(st.error), VIEW_W / 2, 57, 1, PALETTE.CORAL, 'center');
+      }
+
+      const startY = st.error ? 78 : 66;
+      actions.forEach((a, idx) => {
+        const by = startY + idx * 38;
+        const sel = mpCursor === idx;
+        drawPanel(90, by, 300, 30, sel ? PALETTE.BLUE : (a.primary ? PALETTE.DARK_NAVY : PALETTE.ABYSS), sel ? PALETTE.WHITE : (a.primary ? PALETTE.SWE_GOLD : PALETTE.BLUE), PALETTE.BLACK);
+        drawPixelText(ctx, sel ? `> ${a.label} <` : a.label, VIEW_W / 2, by + 11, 1, sel ? PALETTE.WHITE : (a.primary ? PALETTE.SWE_GOLD : PALETTE.WHITE), 'center');
+        registerBtn(90, by, 300, 30, () => { mpCursor = idx; a.fn(); });
+      });
+
+      const prof = getLocalMPProfile();
+      drawPixelText(ctx, L(`YOUR TAG: ${prof.name}   FISH: ${fishName(PLAYABLE_SPECIES.find(s => s.id === prof.fishId) || PLAYABLE_SPECIES[0])}`, `SINU NIMI: ${prof.name}   KALA: ${fishName(PLAYABLE_SPECIES.find(s => s.id === prof.fishId) || PLAYABLE_SPECIES[0])}`), VIEW_W / 2, 238, 1, PALETTE.ICE_BLUE, 'center');
+      return;
+    }
+
+    // Sub-view B: Inside an Active Room (Host or Guest)
+    const isHost = st.role === 'host';
+    const isPvP = st.mode === 'pvp';
+    const seaLbl = lvlName(LEVELS[st.level || 0] || LEVELS[0]);
+    const connectedCnt = st.members.filter(m => m.connected).length;
+    const canStartMP = isHost && st.status === 'lobby' && connectedCnt >= 1;
+
+    const doToggleMode = () => { if (isHost && mp) { mp.setMode(isPvP ? 'coop' : 'pvp'); window.audio.sfxClick(); } };
+    const doCycleSea = () => { if (isHost && mp) { mp.setLevel((st.level || 0) + 1); window.audio.sfxClick(); } };
+    const doStartMP = () => { if (canStartMP) { window.audio.sfxSelect(); startMultiplayerMatch(); } };
+
+    if (isMobileUI) {
+      drawPanel(6, 4, VIEW_W - 12, 22, PALETTE.BLACK, PALETTE.SWE_GOLD, PALETTE.BLUE);
+      drawPixelText(ctx, `ROOM: ${st.code || '....'} (${st.members.length}/4)`, 14, 12, 1, PALETTE.SWE_GOLD);
+      drawPanel(VIEW_W - 76, 7, 66, 16, PALETTE.BLUE, PALETTE.WHITE, PALETTE.BLACK);
+      drawPixelText(ctx, L('COPY', 'KOPEERI'), VIEW_W - 43, 12, 1, PALETTE.WHITE, 'center');
+      registerBtn(VIEW_W - 76, 7, 66, 16, doCopyLink);
+
+      // Mode bar
+      drawPanel(6, 28, VIEW_W - 12, 22, PALETTE.DARK_NAVY, PALETTE.ICE_BLUE, PALETTE.BLACK);
+      const modeTxt = isPvP ? `PVP: ${seaLbl.slice(0, 10)}` : L('MODE: CO-OP 3 SEAS', 'REŽIIM: KOOSTÖÖ');
+      drawPixelText(ctx, modeTxt, 12, 36, 1, PALETTE.SWE_GOLD);
+      if (isHost) {
+        drawPanel(VIEW_W - 62, 31, 52, 16, PALETTE.BLUE, PALETTE.WHITE, PALETTE.BLACK);
+        drawPixelText(ctx, isPvP ? 'CO-OP' : 'PVP', VIEW_W - 36, 36, 1, PALETTE.WHITE, 'center');
+        registerBtn(VIEW_W - 62, 31, 52, 16, doToggleMode);
+        if (isPvP) {
+          drawPanel(VIEW_W - 114, 31, 48, 16, PALETTE.ABYSS, PALETTE.SWE_GOLD, PALETTE.BLACK);
+          drawPixelText(ctx, L('SEA>', 'MERI>'), VIEW_W - 90, 36, 1, PALETTE.SWE_GOLD, 'center');
+          registerBtn(VIEW_W - 114, 31, 48, 16, doCycleSea);
+        }
+      }
+
+      // Players list
+      const listY = 53;
+      const listH = VIEW_H - 84;
+      drawPanel(6, listY, VIEW_W - 12, listH, PALETTE.ABYSS, PALETTE.BLUE, PALETTE.BLACK);
+      if (st.status === 'connecting') {
+        drawPixelText(ctx, L('CONNECTING P2P...', 'LOON P2P ÜHENDUST...'), VIEW_W / 2, listY + Math.floor(listH / 2) - 4, 1, PALETTE.ICE_BLUE, 'center');
+      } else {
+        st.members.slice(0, 4).forEach((m, idx) => {
+          const ry = listY + 12 + idx * 21;
+          const col = MP_SLOT_COLORS[idx % 4];
+          const sp = PLAYABLE_SPECIES.find(s => s.id === m.fishId) || PLAYABLE_SPECIES[0];
+          const pal = FISH_PALETTES.find(p => p.id === m.paletteId) || FISH_PALETTES[0];
+          drawFishEntity(sp.sprite, 24, ry + 3, 18, 1, Math.floor(animClock * 5 + idx) % 2, pal.map);
+          drawPixelText(ctx, `P${idx + 1} ${m.name.slice(0, 10)}`, 40, ry, 1, col);
+          const roleBadge = m.isHost ? 'HOST' : (m.connected ? 'OK' : '...');
+          drawPixelText(ctx, roleBadge, VIEW_W - 14, ry, 1, m.connected ? PALETTE.SWE_GOLD : PALETTE.SILVER, 'right');
+        });
+      }
+
+      const botY = VIEW_H - 27;
+      if (isHost) {
+        drawPanel(6, botY, 64, 23, PALETTE.BLACK, PALETTE.CORAL, PALETTE.BLACK);
+        drawPixelText(ctx, L('LEAVE', 'LAHKU'), 38, botY + 8, 1, PALETTE.CORAL, 'center');
+        registerBtn(6, botY, 64, 23, doLeave);
+
+        drawPanel(74, botY, 64, 23, PALETTE.DARK_NAVY, PALETTE.ICE_BLUE, PALETTE.BLACK);
+        drawPixelText(ctx, L('FISH', 'KALA'), 106, botY + 8, 1, PALETTE.WHITE, 'center');
+        registerBtn(74, botY, 64, 23, doFishPicker);
+
+        drawPanel(142, botY, VIEW_W - 148, 23, PALETTE.BLUE, PALETTE.SWE_GOLD, PALETTE.BLACK);
+        drawPixelText(ctx, L('START!', 'ALUSTA!'), 142 + (VIEW_W - 148) / 2, botY + 8, 1, PALETTE.WHITE, 'center');
+        registerBtn(142, botY, VIEW_W - 148, 23, doStartMP);
+      } else {
+        drawPanel(6, botY, 80, 23, PALETTE.BLACK, PALETTE.CORAL, PALETTE.BLACK);
+        drawPixelText(ctx, L('LEAVE', 'LAHKU'), 46, botY + 8, 1, PALETTE.CORAL, 'center');
+        registerBtn(6, botY, 80, 23, doLeave);
+
+        drawPanel(90, botY, VIEW_W - 96, 23, PALETTE.DARK_NAVY, PALETTE.ICE_BLUE, PALETTE.BLACK);
+        drawPixelText(ctx, L('CHANGE FISH', 'VAHETA KALA'), 90 + (VIEW_W - 96) / 2, botY + 8, 1, PALETTE.WHITE, 'center');
+        registerBtn(90, botY, VIEW_W - 96, 23, doFishPicker);
+      }
+      return;
+    }
+
+    // Desktop Active Room Lobby
+    const deskBtns = isHost
+      ? (isPvP ? ['leave', 'fish', 'mode', 'sea', 'start'] : ['leave', 'fish', 'mode', 'copy', 'start'])
+      : ['leave', 'fish', 'copy'];
+    if (mpCursor >= deskBtns.length) mpCursor = deskBtns.length - 1;
+    if (consumeKey('ArrowLeft', 'KeyA')) { mpCursor = (mpCursor + deskBtns.length - 1) % deskBtns.length; window.audio.sfxClick(); }
+    if (consumeKey('ArrowRight', 'KeyD')) { mpCursor = (mpCursor + 1) % deskBtns.length; window.audio.sfxClick(); }
+    if (consumeKey('Escape')) { doLeave(); return; }
+    if (consumeKey('Enter', 'Space')) {
+      const k = deskBtns[mpCursor];
+      if (k === 'leave') { doLeave(); return; }
+      if (k === 'fish') { doFishPicker(); return; }
+      if (k === 'mode') doToggleMode();
+      else if (k === 'sea') doCycleSea();
+      else if (k === 'copy') doCopyLink();
+      else if (k === 'start') { doStartMP(); return; }
+    }
+
+    drawPanel(12, 8, 456, 30, PALETTE.BLACK, PALETTE.SWE_GOLD, PALETTE.BLUE);
+    drawPixelText(ctx, L(`ONLINE ROOM: ${st.code || '....'}`, `VÕRGURUUM: ${st.code || '....'}`), 26, 17, 2, PALETTE.SWE_GOLD);
+    drawPanel(334, 12, 126, 22, PALETTE.BLUE, PALETTE.WHITE, PALETTE.BLACK);
+    drawPixelText(ctx, L('COPY INVITE LINK', 'KOPEERI KUTSELINK'), 397, 20, 1, PALETTE.WHITE, 'center');
+    registerBtn(334, 12, 126, 22, doCopyLink);
+
+    // Mode & Sea strip
+    drawPanel(12, 42, 456, 24, PALETTE.DARK_NAVY, PALETTE.ICE_BLUE, PALETTE.BLACK);
+    const modeDesc = isPvP
+      ? L(`MODE: PVP ARENA (EAT RIVALS!)   SEA: ${seaLbl}`, `REŽIIM: PVP AREEN (SÖÖ VASTASEID!)   MERI: ${seaLbl}`)
+      : L('MODE: CO-OP ADVENTURE (TEAM UP ACROSS ALL 3 SEAS)', 'REŽIIM: KOOSTÖÖ SEIKLUS (TIIMIGA LÄBI 3 MERE)');
+    drawPixelText(ctx, modeDesc, VIEW_W / 2, 51, 1, PALETTE.SWE_GOLD, 'center');
+
+    // Player Roster (4 slots)
+    drawPanel(12, 70, 456, 156, PALETTE.ABYSS, PALETTE.BLUE, PALETTE.BLACK);
+    drawPixelText(ctx, L(`PLAYERS IN ROOM (${st.members.length}/4) - SHARE CODE ${st.code || ''}`, `MÄNGIJAD RUUMIS (${st.members.length}/4) - JAGA KOODI ${st.code || ''}`), VIEW_W / 2, 79, 1, PALETTE.ICE_BLUE, 'center');
+
+    for (let slot = 0; slot < 4; slot++) {
+      const sy = 96 + slot * 30;
+      const m = st.members[slot];
+      const col = MP_SLOT_COLORS[slot];
+      drawPanel(24, sy, 432, 26, m ? PALETTE.DARK_NAVY : PALETTE.BLACK, m ? col : PALETTE.DEEP_BLUE, PALETTE.BLACK);
+      if (m) {
+        const sp = PLAYABLE_SPECIES.find(s => s.id === m.fishId) || PLAYABLE_SPECIES[0];
+        const pal = FISH_PALETTES.find(p => p.id === m.paletteId) || FISH_PALETTES[0];
+        drawFishEntity(sp.sprite, 50, sy + 13, 24, 1, Math.floor(animClock * 5 + slot) % 2, pal.map);
+        drawPixelText(ctx, `P${slot + 1}  ${m.name}`, 74, sy + 9, 1, col);
+        drawPixelText(ctx, fishName(sp), 255, sy + 9, 1, PALETTE.WHITE, 'center');
+        const badge = m.isHost ? L('HOST', 'LOOJA') : (m.connected ? L('CONNECTED', 'ÜHENDATUD') : L('JOINING...', 'LIITUB...'));
+        drawPixelText(ctx, badge, 444, sy + 9, 1, m.connected ? PALETTE.SWE_GOLD : PALETTE.SILVER, 'right');
+      } else {
+        drawPixelText(ctx, L(`P${slot + 1}  OPEN SLOT - WAITING FOR FRIEND...`, `P${slot + 1}  VABA KOHT - OOTAN SÕPRA...`), 74, sy + 9, 1, PALETTE.SILVER);
+      }
+    }
+
+    // Bottom buttons
+    const botY = 233;
+    if (isHost) {
+      const bSpecs = isPvP
+        ? [
+          { x: 12, w: 74, lbl: L('LEAVE', 'LAHKU'), fn: doLeave, danger: true },
+          { x: 92, w: 80, lbl: L('FISH', 'KALA'), fn: doFishPicker },
+          { x: 178, w: 84, lbl: L('CO-OP', 'KOOSTÖÖ'), fn: doToggleMode },
+          { x: 268, w: 84, lbl: L('SEA >', 'MERI >'), fn: doCycleSea },
+          { x: 358, w: 110, lbl: L('START!', 'ALUSTA!'), fn: doStartMP, primary: true }
+        ]
+        : [
+          { x: 12, w: 78, lbl: L('LEAVE', 'LAHKU'), fn: doLeave, danger: true },
+          { x: 96, w: 84, lbl: L('FISH', 'KALA'), fn: doFishPicker },
+          { x: 186, w: 82, lbl: L('PVP', 'PVP'), fn: doToggleMode },
+          { x: 274, w: 82, lbl: L('COPY', 'KOPEERI'), fn: doCopyLink },
+          { x: 362, w: 106, lbl: L('START!', 'ALUSTA!'), fn: doStartMP, primary: true }
+        ];
+      bSpecs.forEach((b, idx) => {
+        const sel = mpCursor === idx;
+        drawPanel(b.x, botY, b.w, 27, sel || b.primary ? PALETTE.BLUE : PALETTE.DARK_NAVY, sel ? PALETTE.WHITE : (b.danger ? PALETTE.CORAL : PALETTE.SWE_GOLD), PALETTE.BLACK);
+        drawPixelText(ctx, b.lbl, b.x + b.w / 2, botY + 10, 1, b.danger && !sel ? PALETTE.CORAL : PALETTE.WHITE, 'center');
+        registerBtn(b.x, botY, b.w, 27, b.fn);
+      });
+    } else {
+      drawPanel(12, botY, 100, 27, mpCursor === 0 ? PALETTE.BLUE : PALETTE.BLACK, mpCursor === 0 ? PALETTE.WHITE : PALETTE.CORAL, PALETTE.BLACK);
+      drawPixelText(ctx, L('LEAVE', 'LAHKU'), 62, botY + 10, 1, PALETTE.CORAL, 'center');
+      registerBtn(12, botY, 100, 27, doLeave);
+
+      drawPanel(118, botY, 130, 27, mpCursor === 1 ? PALETTE.BLUE : PALETTE.DARK_NAVY, mpCursor === 1 ? PALETTE.WHITE : PALETTE.ICE_BLUE, PALETTE.BLACK);
+      drawPixelText(ctx, L('FISH & COLOR', 'KALA JA VÄRV'), 183, botY + 10, 1, PALETTE.WHITE, 'center');
+      registerBtn(118, botY, 130, 27, doFishPicker);
+
+      drawPanel(254, botY, 214, 27, mpCursor === 2 ? PALETTE.BLUE : PALETTE.ABYSS, PALETTE.SWE_GOLD, PALETTE.BLACK);
+      drawPixelText(ctx, st.status === 'connecting' ? L('CONNECTING...', 'ÜHENDAN...') : L('WAITING FOR HOST...', 'OOTAN LOOJAT...'), 361, botY + 10, 1, PALETTE.SWE_GOLD, 'center');
+      registerBtn(254, botY, 214, 27, doCopyLink);
+    }
+  }
+
+  // Guest Waiting Panel between stages while Host picks route or mutation
+  function updateAndRenderMPWait() {
+    uiButtons = [];
+    ctx.fillStyle = PALETTE.ABYSS;
+    ctx.fillRect(0, 0, VIEW_W, VIEW_H);
+
+    const w = Math.min(340, VIEW_W - 24);
+    const x = Math.round((VIEW_W - w) / 2);
+    const y = Math.round((VIEW_H - 96) / 2);
+    drawPanel(x, y, w, 96, PALETTE.DARK_NAVY, PALETTE.SWE_GOLD, PALETTE.BLUE);
+    drawPixelText(ctx, L('CO-OP INTERMISSION', 'TIIMI VAHEAEG'), VIEW_W / 2, y + 16, 1, PALETTE.SWE_GOLD, 'center');
+    const msg = mpGuestWait ? (isEt() ? mpGuestWait.et : mpGuestWait.en) : L('WAITING FOR HOST...', 'OOTAN LOOJAT...');
+    drawPixelText(ctx, msg, VIEW_W / 2, y + 38, 1, PALETTE.WHITE, 'center');
+
+    const bw = 120;
+    const bx = Math.round((VIEW_W - bw) / 2);
+    drawPanel(bx, y + 60, bw, 24, PALETTE.BLACK, PALETTE.CORAL, PALETTE.BLACK);
+    drawPixelText(ctx, L('LEAVE ROOM', 'LAHKU RUUMIST'), VIEW_W / 2, y + 69, 1, PALETTE.CORAL, 'center');
+    registerBtn(bx, y + 60, bw, 24, () => {
+      const mp = getMP();
+      if (mp) mp.leaveRoom();
+      state = 'title';
+      window.audio.sfxClick();
+    });
+  }
+
+  // Multiplayer Match Results / PvP Podium Screen
+  function updateAndRenderMPResults() {
+    uiButtons = [];
+    ctx.fillStyle = PALETTE.ABYSS;
+    ctx.fillRect(0, 0, VIEW_W, VIEW_H);
+
+    const res = mpResults || { mode: 'pvp', titleEn: 'MATCH COMPLETE', titleEt: 'MÄNG LÕPPENUD', rows: [] };
+    const isHost = isMPHost();
+    const mp = getMP();
+
+    const doAgain = () => {
+      if (isHost) { window.audio.sfxSelect(); startMultiplayerMatch(); }
+    };
+    const doBackLobby = () => {
+      if (isHost && mp) {
+        mp.setPlaying(false);
+        mp.broadcastCtrl({ type: 'return_lobby' });
+      }
+      state = 'mp_lobby';
+      window.audio.sfxClick();
+    };
+    const doLeave = () => {
+      if (mp) mp.leaveRoom();
+      state = 'title';
+      window.audio.sfxClick();
+    };
+
+    const w = Math.min(440, VIEW_W - 16);
+    const x = Math.round((VIEW_W - w) / 2);
+    drawPanel(x, 8, w, 24, PALETTE.BLACK, PALETTE.SWE_GOLD, PALETTE.BLUE);
+    drawPixelText(ctx, isEt() ? res.titleEt : res.titleEn, VIEW_W / 2, 16, 1, PALETTE.SWE_GOLD, 'center');
+
+    const boxH = VIEW_H - 72;
+    drawPanel(x, 36, w, boxH, PALETTE.DARK_NAVY, PALETTE.ICE_BLUE, PALETTE.BLUE);
+    res.rows.slice(0, 4).forEach((r, idx) => {
+      const ry = 48 + idx * (isMobileUI ? 24 : 34);
+      const col = idx === 0 ? PALETTE.SWE_GOLD : MP_SLOT_COLORS[(r.slot || 0) % 4];
+      drawPixelText(ctx, `#${r.rank}`, x + 12, ry, 1, col);
+      drawPixelText(ctx, r.name.slice(0, 11), x + 36, ry, 1, col);
+      drawPixelText(ctx, `${r.size}CM`, x + w - (isMobileUI ? 64 : 130), ry, 1, PALETTE.WHITE, 'right');
+      const statTxt = res.mode === 'pvp' ? `KO:${r.kills}` : `EAT:${r.eaten}`;
+      drawPixelText(ctx, statTxt, x + w - 12, ry, 1, PALETTE.ICE_BLUE, 'right');
+    });
+
+    const botY = VIEW_H - 30;
+    if (isHost) {
+      if (!isMobileUI) {
+        if (consumeKey('ArrowLeft', 'KeyA')) { mpCursor = (mpCursor + 2) % 3; window.audio.sfxClick(); }
+        if (consumeKey('ArrowRight', 'KeyD')) { mpCursor = (mpCursor + 1) % 3; window.audio.sfxClick(); }
+        if (consumeKey('Enter', 'Space')) {
+          if (mpCursor === 0) doAgain();
+          else if (mpCursor === 1) doBackLobby();
+          else doLeave();
+          return;
+        }
+        if (consumeKey('Escape')) { doBackLobby(); return; }
+      }
+      const bw = Math.floor((w - 12) / 3);
+      drawPanel(x, botY, bw, 24, PALETTE.BLUE, mpCursor === 0 ? PALETTE.WHITE : PALETTE.SWE_GOLD, PALETTE.BLACK);
+      drawPixelText(ctx, L('PLAY AGAIN', 'UUESTI'), x + bw / 2, botY + 8, 1, PALETTE.WHITE, 'center');
+      registerBtn(x, botY, bw, 24, doAgain);
+
+      drawPanel(x + bw + 6, botY, bw, 24, PALETTE.DARK_NAVY, mpCursor === 1 ? PALETTE.WHITE : PALETTE.ICE_BLUE, PALETTE.BLACK);
+      drawPixelText(ctx, L('ROOM LOBBY', 'RUUMI'), x + bw + 6 + bw / 2, botY + 8, 1, PALETTE.WHITE, 'center');
+      registerBtn(x + bw + 6, botY, bw, 24, doBackLobby);
+
+      const lx = x + (bw + 6) * 2;
+      drawPanel(lx, botY, x + w - lx, 24, PALETTE.BLACK, mpCursor === 2 ? PALETTE.WHITE : PALETTE.CORAL, PALETTE.BLACK);
+      drawPixelText(ctx, L('LEAVE', 'LAHKU'), lx + (x + w - lx) / 2, botY + 8, 1, PALETTE.CORAL, 'center');
+      registerBtn(lx, botY, x + w - lx, 24, doLeave);
+    } else {
+      drawPanel(x, botY, Math.floor(w * 0.4), 24, PALETTE.BLACK, PALETTE.CORAL, PALETTE.BLACK);
+      drawPixelText(ctx, L('LEAVE', 'LAHKU'), x + Math.floor(w * 0.2), botY + 8, 1, PALETTE.CORAL, 'center');
+      registerBtn(x, botY, Math.floor(w * 0.4), 24, doLeave);
+
+      const wx = x + Math.floor(w * 0.4) + 6;
+      drawPanel(wx, botY, x + w - wx, 24, PALETTE.DARK_NAVY, PALETTE.SWE_GOLD, PALETTE.BLACK);
+      drawPixelText(ctx, L('WAIT FOR HOST...', 'OOTAN LOOJAT...'), wx + (x + w - wx) / 2, botY + 8, 1, PALETTE.SWE_GOLD, 'center');
+    }
   }
 
   // Global Top 10 Leaderboard & Cloud Save Account Screen (bilingual EN/ET)
@@ -7032,6 +8126,7 @@
   let lastTime = null;
   function frame(now) {
     ensureCloudBound();
+    ensureMPBound();
     const dt = lastTime === null ? 0 : Math.max(0, Math.min(0.05, (now - lastTime) / 1000));
     lastTime = now;
     animClock += dt;
@@ -7044,6 +8139,12 @@
       updateAndRenderTitle();
     } else if (state === 'lobby') {
       updateAndRenderLobby();
+    } else if (state === 'mp_lobby') {
+      updateAndRenderMPLobby();
+    } else if (state === 'mp_wait') {
+      updateAndRenderMPWait();
+    } else if (state === 'mp_results') {
+      updateAndRenderMPResults();
     } else if (state === 'shrine') {
       updateAndRenderShrine();
     } else if (state === 'codex') {

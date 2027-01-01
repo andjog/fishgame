@@ -60,6 +60,20 @@
     </div>
   </div>
 
+  <!-- Bilingual Online Room Code Modal (2-4P Multiplayer) -->
+  <div id="room-modal" class="tag-hidden" role="dialog" aria-modal="true" aria-labelledby="room-title">
+    <div class="tag-dialog">
+      <div id="room-title">JOIN ONLINE ROOM</div>
+      <div id="room-sub">ENTER 4-LETTER ROOM CODE FROM YOUR FRIEND</div>
+      <input id="room-input" type="text" maxlength="4" autocomplete="off" spellcheck="false" placeholder="KALA" />
+      <div id="room-error" aria-live="polite"></div>
+      <div class="tag-actions">
+        <button id="room-join" class="consent-btn" type="button">JOIN ROOM</button>
+        <button id="room-cancel" class="consent-btn" type="button">CANCEL</button>
+      </div>
+    </div>
+  </div>
+
   <!-- Consent bar + Tag modal controller + Sequential cache-busted asset loader -->
   <script>
     (function () {
@@ -236,9 +250,102 @@
           activeTagResolver = resolve;
         });
       };
+
+      // Online Room Code Modal Controller (4-char P2P invite code)
+      var roomModal = document.getElementById('room-modal');
+      var roomTitle = document.getElementById('room-title');
+      var roomSub = document.getElementById('room-sub');
+      var roomInput = document.getElementById('room-input');
+      var roomError = document.getElementById('room-error');
+      var roomJoinBtn = document.getElementById('room-join');
+      var roomCancelBtn = document.getElementById('room-cancel');
+      var activeRoomResolver = null;
+
+      function closeRoomModal(code) {
+        if (roomModal) roomModal.classList.add('tag-hidden');
+        window.__tagModalOpen = false;
+        var res = activeRoomResolver;
+        activeRoomResolver = null;
+        if (res) res(code);
+      }
+
+      if (roomModal) {
+        var stopRoom = function (e) { e.stopPropagation(); };
+        ['mousedown', 'mouseup', 'click', 'pointerdown', 'touchstart', 'touchend', 'keydown', 'keyup'].forEach(function (ev) {
+          roomModal.addEventListener(ev, stopRoom);
+        });
+        if (roomInput) {
+          roomInput.addEventListener('input', function () {
+            roomInput.value = roomInput.value.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 4);
+            if (roomError) roomError.textContent = '';
+          });
+          roomInput.addEventListener('keydown', function (e) {
+            e.stopPropagation();
+            if (e.key === 'Enter') {
+              e.preventDefault();
+              if (roomJoinBtn) roomJoinBtn.click();
+            } else if (e.key === 'Escape') {
+              e.preventDefault();
+              closeRoomModal(null);
+            }
+          });
+        }
+        if (roomJoinBtn) {
+          roomJoinBtn.addEventListener('click', function () {
+            var val = roomInput ? roomInput.value.trim().toUpperCase() : '';
+            if (!/^[A-Z0-9]{4}$/.test(val)) {
+              var et = document.documentElement && document.documentElement.lang === 'et';
+              if (roomError) {
+                roomError.textContent = et
+                  ? 'SISESTA 4-MÄRGILINE RUUMIKOOD'
+                  : 'ENTER A 4-CHARACTER ROOM CODE';
+              }
+              return;
+            }
+            closeRoomModal(val);
+          });
+        }
+        if (roomCancelBtn) {
+          roomCancelBtn.addEventListener('click', function () {
+            closeRoomModal(null);
+          });
+        }
+      }
+
+      window.openRoomModal = function (opts) {
+        opts = opts || {};
+        if (!roomModal || !roomInput) return Promise.resolve(null);
+        var et = (opts.lang || (document.documentElement && document.documentElement.lang)) === 'et';
+        if (roomTitle) roomTitle.textContent = et ? 'LIITU VÕRGURUUMIGA' : 'JOIN ONLINE ROOM';
+        if (roomSub) {
+          roomSub.textContent = et
+            ? 'SISESTA SÕBRA 4-MÄRGILINE RUUMIKOOD'
+            : 'ENTER 4-LETTER ROOM CODE FROM YOUR FRIEND';
+        }
+        if (roomJoinBtn) roomJoinBtn.textContent = et ? 'LIITU' : 'JOIN ROOM';
+        if (roomCancelBtn) roomCancelBtn.textContent = et ? 'TÜHISTA' : 'CANCEL';
+        roomInput.value = (opts.initialCode || '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 4);
+        if (roomError) roomError.textContent = '';
+
+        window.__tagModalOpen = true;
+        roomModal.classList.remove('tag-hidden');
+        setTimeout(function () { try { roomInput.focus(); roomInput.select(); } catch (_) {} }, 30);
+
+        return new Promise(function (resolve) {
+          activeRoomResolver = resolve;
+        });
+      };
+
+      // Parse ?room=XXXX invite link if present
+      try {
+        var params = new URLSearchParams(window.location.search);
+        var inv = (params.get('room') || '').trim().toUpperCase().replace(/[^A-Z0-9]/g, '');
+        if (inv.length === 4) window.__initialRoomCode = inv;
+      } catch (_) {}
     })();
   </script>
   <script type="module" src="cloud.js"></script>
+  <script type="module" src="multiplayer.js"></script>
   <script defer src="audio.js"></script>
   <script defer src="sprites.js"></script>
   <script defer src="game.js"></script>

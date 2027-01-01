@@ -196,7 +196,8 @@ html, body {
   display: none !important;
 }
 
-#tag-modal {
+#tag-modal,
+#room-modal {
   position: fixed;
   inset: 0;
   z-index: 10000;
@@ -221,7 +222,8 @@ html, body {
   text-align: center;
 }
 
-#tag-title {
+#tag-title,
+#room-title {
   font-size: 15px;
   font-weight: 700;
   color: #FFD859;
@@ -229,14 +231,16 @@ html, body {
   margin-bottom: 6px;
 }
 
-#tag-sub {
+#tag-sub,
+#room-sub {
   font-size: 11px;
   color: #BEE4FF;
   line-height: 1.35;
   margin-bottom: 10px;
 }
 
-#tag-input {
+#tag-input,
+#room-input {
   width: 100%;
   padding: 8px 10px;
   background: #001B36;
@@ -254,15 +258,42 @@ html, body {
   touch-action: manipulation;
 }
 
-#tag-input:focus {
+#tag-input:focus,
+#room-input:focus {
   border-color: #FFD859;
 }
 
-#tag-error {
+#tag-error,
+#room-error {
   min-height: 16px;
   margin-top: 6px;
   font-size: 11px;
   color: #FF7878;
+}
+
+#room-join,
+#tag-save {
+  background: var(--ocean-blue);
+  color: var(--ocean-white);
+  border-color: #7CC8FF;
+}
+
+#room-join:hover,
+#tag-save:hover {
+  background: #148AE8;
+}
+
+#room-cancel,
+#tag-cancel {
+  background: var(--ocean-blue-deep);
+  color: #B6CFE6;
+  border-color: #466C8F;
+}
+
+#room-cancel:hover,
+#tag-cancel:hover {
+  background: var(--ocean-blue-dark);
+  color: var(--ocean-white);
 }
 
 .tag-actions {
