@@ -14,6 +14,79 @@
   const SAVE_KEY = 'kalamang_save_v1';
   const LEGACY_SAVE_KEY = 'laanemeri_baltic_roguelite_v2';
   const RUN_SAVE_KEY = 'kalamang_active_run_v1';
+  const GAME_VERSION = 'V0.4';
+
+  // Spoiler-free bilingual Patch Notes (beta versioning, newest first)
+  const PATCH_NOTES = [
+    {
+      version: 'V0.4',
+      title: 'TUTORIAL, MUSIC, ARROWS & BALANCE',
+      etTitle: 'JUHEND, MUUSIKA, NOOLED & TASAKAAL',
+      items: [
+        'FIRST-RUN TUTORIAL & HELP SCREEN [H]',
+        'ARROW-KEY NAVIGATION IN ALL MENUS',
+        'MULTI-SECTION EVOLVING SEA MUSIC',
+        'NATURAL PREDATOR CAPS & BALTIC S4 FIX'
+      ],
+      etItems: [
+        'ESMAKÄIVITUSE JUHEND & ABIEKRAAN [H]',
+        'NOOLTEGA LIIKUMINE KÕIGIS MENÜÜDES',
+        'MITMEOSALINE MUUTUV TAUSTAMUUSIKA',
+        'LOODUSLIKUD KISKJA PIIRID & LÄÄNEMERI 4'
+      ]
+    },
+    {
+      version: 'V0.3',
+      title: 'PAUSE, RESUME & TRANSITIONS',
+      etTitle: 'PAUS, JÄTKAMINE & ÜLEMINEKUD',
+      items: [
+        'TOP-RIGHT PAUSE BUTTON & PAUSE MENU',
+        'RESUME PAUSED RUN AFTER TAB CLOSE',
+        '2S IN-WORLD END & STAGE TRANSITIONS',
+        'PERCH UNLOCK LOWERED TO 50 EATEN'
+      ],
+      etItems: [
+        'ÜLAL PAREMAL PAUSINUPP JA MENÜÜ',
+        'PAUSIL MÄNGU JÄTKAMINE PEALE SULGEMIST',
+        '2S KAARDIVAADE ENNE LÕPU- JA ETAPIMENÜÜD',
+        'AHVENA AVAMINE ALANDATUD 50 KALANI'
+      ]
+    },
+    {
+      version: 'V0.2',
+      title: 'ENGLISH, DASH LOCK & UNLOCKS',
+      etTitle: 'INGLISE KEEL, SÖÖST & AVAMISED',
+      items: [
+        'ENGLISH DEFAULT + ESTONIAN TOGGLE [L]',
+        'LOCKED FISH DIRECTION DURING DASH',
+        'MILESTONE EAT COUNTS FOR NEW FISH',
+        'FIXED STARTUP BLANK-SCREEN BUG'
+      ],
+      etItems: [
+        'INGLISE KEEL VAIKIMISI + EESTI KEEL [L]',
+        'KALA EI MUUDA SÖÖSTU AJAL SUUNDA',
+        'UUTE KALADE AVAMINE SÖÖMISE ARVU JÄRGI',
+        'PARANDATUD KÄIVITUSE TÜHJA EKRAANI VIGA'
+      ]
+    },
+    {
+      version: 'V0.1',
+      title: '3 SEAS, ACHIEVEMENTS & COLORS',
+      etTitle: '3 MERD, SAAVUTUSED & VÄRVID',
+      items: [
+        'ADDED NORTH SEA & ATLANTIC LEVELS',
+        'NEW REGIONAL FISH & 2 NEW BOSSES',
+        '12 ACHIEVEMENTS + 8 OCEAN PALETTES',
+        'SWALLOW OUTGROWN BOSSES IN ONE BITE'
+      ],
+      etItems: [
+        'LISATUD PÕHJAMERE JA ATLANDI TASEMED',
+        'UUS PIIRKONNA KALASTIK & 2 UUT BOSSI',
+        '12 SAAVUTUST + 8 OOKEANI VÄRVIPALETTI',
+        'BOSSI SAAB ÜLEKASVANULT TERVELT NEELATA'
+      ]
+    }
+  ];
 
   // Localization (English default; auto-selects Estonian if system/browser locale is Estonian, toggleable anytime)
   function detectSystemLang() {
@@ -484,13 +557,13 @@
             depth: '62M',
             quota: 480,
             danger: 4,
-            preyRatio: 0.43,
+            preyRatio: 0.48,
             groves: 6,
             wrecks: 4,
-            predSpeedMult: 1.13,
-            maxApex: 3,
-            maxRelRatio: 1.72,
-            chaseLimit: 4.3,
+            predSpeedMult: 1.08,
+            maxApex: 2,
+            maxRelRatio: 1.56,
+            chaseLimit: 3.8,
             pearlWaveMult: 1.20,
             entryHeal: 2,
             entryPearls: 2,
@@ -515,13 +588,13 @@
             depth: '70M',
             quota: 510,
             danger: 5,
-            preyRatio: 0.38,
+            preyRatio: 0.44,
             groves: 4,
             wrecks: 5,
-            predSpeedMult: 1.18,
-            maxApex: 4,
-            maxRelRatio: 1.80,
-            chaseLimit: 4.6,
+            predSpeedMult: 1.12,
+            maxApex: 3,
+            maxRelRatio: 1.62,
+            chaseLimit: 4.0,
             pearlWaveMult: 1.65,
             entryHeal: 0,
             entryPearls: 5,
@@ -1335,6 +1408,7 @@
       unlockedPalettes: { natural: true },
       eatenBySpecies: {},
       achievements: {},
+      tutorialSeen: false,
       selectedFish: 'herring',
       selectedPalette: 'natural'
     };
@@ -1678,6 +1752,9 @@
   let shrinePage = 0;
   let codexPage = 0;
   let achPage = 0;
+  let patchPage = 0;
+  let tutorialPage = 0;
+  let tutorialReturn = 'title';
 
   function syncViewport() {
     const coarse = !!(window.matchMedia && window.matchMedia('(pointer: coarse)').matches);
@@ -1942,6 +2019,14 @@
   let selectedFishIdx = Math.max(0, PLAYABLE_SPECIES.findIndex(s => s.id === saveData.selectedFish));
   let selectedPaletteIdx = Math.max(0, FISH_PALETTES.findIndex(p => p.id === saveData.selectedPalette));
   let shrineCursor = 0;
+  let lobbyFocus = 0; // 0: Fish, 1: Palette, 2: Mouse toggle, 3: Bottom buttons
+  let lobbyBtn = 1;   // 0: Back, 1: Dive
+  let codexCursor = 2; // 0: Back, 1: Prev, 2: Next
+  let achCursor = 1;   // 0: Back, 1: Switch Page
+  let patchCursor = 2; // 0: Back, 1: Newer, 2: Older
+  let mapFocus = 0;    // 0: Route nodes, 1: Bottom buttons
+  let mapBtn = 1;      // 0: Switch/Abort, 1: Dive
+  let endCursor = 0;   // 0: Primary top button, 1: Try Again, 2: Main Menu
   let draftChoices = [];
   let draftCursor = 0;
   let mapCursor = 0;
@@ -2337,6 +2422,11 @@
     window.audio.setLevel(0);
     clearActiveRun();
     openRouteMap(0, [0]);
+    if (!saveData.tutorialSeen) {
+      tutorialPage = 0;
+      tutorialReturn = 'map';
+      state = 'tutorial';
+    }
   }
 
   function openRouteMap(nextStageIdx, allowedNodes) {
@@ -2430,6 +2520,7 @@
     }
 
     window.audio.setLevel(run.levelIndex);
+    window.audio.setStage(stageIdx);
     if (zone.isBossWave) {
       spawnLevelBoss();
       window.audio.setMode('boss');
@@ -2485,19 +2576,41 @@
       const rivalCap = 1.25 + stageIdx * 0.045;
       const maxRelRatio = allowApex ? (zone.maxRelRatio || 1.55) : rivalCap;
 
-      const predatorPool = pool.filter(
-        s => s.maxSize * worldScale >= avgSize * 1.05
+      // Cap top-tier Stage 4+ apex predators (e.g. Salmon / Dogfish / Blue Shark) so they never swarm the whole sea!
+      const maxTier4 = maxApexAllowed + 1;
+      const currentTier4 = wildFish.filter(f => !f.isBoss && f.species.minWave >= 4 && f.size > avgSize).length;
+      const tier4Full = currentTier4 >= maxTier4;
+
+      // Biological trophy ceiling (1.08x maxSize * worldScale): no artificial rubber-banding above a sea's true natural giants!
+      const trophyScale = worldScale * 1.08;
+      let predatorPool = pool.filter(
+        s => s.maxSize * trophyScale >= avgSize * 1.05
           && s.minSize <= avgSize * maxRelRatio * 1.08
           && s.aggro >= 0.25
+          && (!tier4Full || s.minWave < 4)
       );
+      if (predatorPool.length === 0 && !tier4Full) {
+        // If player outgrew early-stage species, allow deeper native predators of this sea (up to their natural trophy ceiling)
+        predatorPool = regionSpecies.filter(
+          s => s.maxSize * trophyScale >= avgSize * 1.05
+            && s.minSize <= avgSize * maxRelRatio * 1.15
+            && s.aggro >= 0.25
+        );
+      }
+
       if (predatorPool.length > 0) {
         chosen = predatorPool[Math.floor(Math.random() * predatorPool.length)];
-        const minThreat = Math.max(chosen.minSize * 0.9, avgSize * 1.06);
-        const maxThreat = Math.min(chosen.maxSize * worldScale, avgSize * maxRelRatio);
-        size = minThreat + Math.random() * Math.max(1.5, maxThreat - minThreat);
+        const naturalCap = chosen.maxSize * trophyScale;
+        const minThreat = Math.min(naturalCap, Math.max(chosen.minSize * 0.9, avgSize * 1.05));
+        const maxThreat = Math.min(naturalCap, avgSize * maxRelRatio);
+        size = minThreat + Math.random() * Math.max(0.5, maxThreat - minThreat);
       } else {
-        chosen = pool[Math.min(pool.length - 1, Math.max(0, pool.length - 2))];
-        size = avgSize * (1.07 + Math.random() * 0.22);
+        // Player genuinely outgrew the region's natural regular predators (or apex cap is full) -> spawn naturally-sized large native fish!
+        const largePool = pool.filter(s => !s.isTinyPrey && (!tier4Full || s.minWave < 4));
+        const lp = largePool.length ? largePool : pool;
+        chosen = lp[Math.min(lp.length - 1, Math.floor(lp.length * (0.55 + Math.random() * 0.45)))];
+        const naturalMax = chosen.maxSize * worldScale;
+        size = naturalMax * (0.76 + Math.random() * 0.24);
       }
     }
 
@@ -4859,22 +4972,9 @@
     const avail = run.availableNodes || [0];
     if (mapCursor >= avail.length) mapCursor = 0;
 
-    if (consumeKey('ArrowUp', 'KeyW', 'ArrowLeft', 'KeyA')) {
-      mapCursor = (mapCursor + avail.length - 1) % avail.length;
-      window.audio.sfxClick();
-    }
-    if (consumeKey('ArrowDown', 'KeyS', 'ArrowRight', 'KeyD')) {
-      mapCursor = (mapCursor + 1) % avail.length;
-      window.audio.sfxClick();
-    }
-    if (consumeKey('Digit1') && avail.length >= 1) { mapCursor = 0; window.audio.sfxClick(); }
-    if (consumeKey('Digit2') && avail.length >= 2) { mapCursor = 1; window.audio.sfxClick(); }
-    if (consumeKey('Digit3') && avail.length >= 3) { mapCursor = 2; window.audio.sfxClick(); }
-
-    const chosenNodeIdx = avail[mapCursor];
-    const selectedZone = stages[run.pendingStage][chosenNodeIdx];
-
     if (isMobileUI) {
+      const chosenNodeIdx = avail[mapCursor];
+      const selectedZone = stages[run.pendingStage][chosenNodeIdx];
       drawPanel(6, 4, VIEW_W - 12, 20, PALETTE.BLACK, PALETTE.WHITE, PALETTE.BLUE);
       drawPixelText(ctx, L(`LVL ${level.index + 1}/3: ${lvlName(level)} (${run.pendingStage + 1}/${stages.length})`, `TASE ${level.index + 1}/3: ${lvlName(level)} (${run.pendingStage + 1}/${stages.length})`), VIEW_W / 2, 11, 1, PALETTE.WHITE, 'center');
 
@@ -4917,7 +5017,49 @@
       return;
     }
 
-    // Desktop route map
+    // Desktop route map (full arrow navigation across route nodes & bottom buttons)
+    if (consumeKey('Digit1') && avail.length >= 1) { mapCursor = 0; mapFocus = 0; window.audio.sfxClick(); }
+    if (consumeKey('Digit2') && avail.length >= 2) { mapCursor = 1; mapFocus = 0; window.audio.sfxClick(); }
+    if (consumeKey('Digit3') && avail.length >= 3) { mapCursor = 2; mapFocus = 0; window.audio.sfxClick(); }
+
+    if (mapFocus === 0) {
+      if (consumeKey('ArrowUp', 'KeyW')) {
+        mapCursor = (mapCursor + avail.length - 1) % avail.length;
+        window.audio.sfxClick();
+      } else if (consumeKey('ArrowDown', 'KeyS')) {
+        if (mapCursor < avail.length - 1) {
+          mapCursor++;
+        } else {
+          mapFocus = 1;
+          mapBtn = 1;
+        }
+        window.audio.sfxClick();
+      } else if (consumeKey('ArrowLeft', 'KeyA')) {
+        mapFocus = 1;
+        mapBtn = 0;
+        window.audio.sfxClick();
+      } else if (consumeKey('ArrowRight', 'KeyD')) {
+        mapFocus = 1;
+        mapBtn = 1;
+        window.audio.sfxClick();
+      }
+    } else {
+      if (consumeKey('ArrowUp', 'KeyW')) {
+        mapFocus = 0;
+        window.audio.sfxClick();
+      } else if (consumeKey('ArrowLeft', 'KeyA', 'ArrowRight', 'KeyD')) {
+        mapBtn = 1 - mapBtn;
+        window.audio.sfxClick();
+      } else if (consumeKey('ArrowDown', 'KeyS')) {
+        mapFocus = 0;
+        mapCursor = 0;
+        window.audio.sfxClick();
+      }
+    }
+
+    const chosenNodeIdx = avail[mapCursor];
+    const selectedZone = stages[run.pendingStage][chosenNodeIdx];
+
     drawPanel(12, 6, 456, 26, PALETTE.BLACK, PALETTE.WHITE, PALETTE.BLUE);
     const loopTxt = run.loopCount > 0 ? L(` (LOOP +${run.loopCount})`, ` (RING +${run.loopCount})`) : '';
     drawPixelText(ctx, L(`LEVEL ${level.index + 1}/3: ${lvlName(level)} - STAGE ${run.pendingStage + 1}/${stages.length}${loopTxt}`, `TASE ${level.index + 1}/3: ${lvlName(level)} - ETAPP ${run.pendingStage + 1}/${stages.length}${loopTxt}`), VIEW_W / 2, 15, 1, PALETTE.WHITE, 'center');
@@ -4953,9 +5095,7 @@
     drawPixelText(ctx, envLine, 22, 191, 1, PALETTE.ICE_BLUE);
     drawPixelText(ctx, L(`TRAIT: ${deskBonusTxt}`, `OMADUS: ${deskBonusTxt}`), 22, 207, 1, PALETTE.WHITE);
 
-    drawPanel(12, 233, 152, 28, PALETTE.BLACK, PALETTE.BLUE, PALETTE.BLACK);
-    drawPixelText(ctx, avail.length > 1 ? L(`[^/V] ${avail.length} ROUTES`, `[^/V] ${avail.length} HARU`) : L('[ESC] ABORT', '[ESC] KATKESTA'), 88, 243, 1, PALETTE.SILVER, 'center');
-    registerBtn(12, 233, 152, 28, () => {
+    const doLeftMapBtn = () => {
       if (avail.length > 1) {
         mapCursor = (mapCursor + 1) % avail.length;
         window.audio.sfxClick();
@@ -4963,17 +5103,28 @@
         state = 'title';
         window.audio.sfxClick();
       }
-    });
-
-    drawPanel(172, 233, 296, 28, PALETTE.BLUE, PALETTE.WHITE, PALETTE.BLACK);
-    drawPixelText(ctx, L(`[SPACE / ENTER] DIVE: ${zoneName(selectedZone)}!`, `[TÜHIK / ENTER] SUKELDU: ${zoneName(selectedZone)}!`), 320, 243, 1, PALETTE.WHITE, 'center');
-    registerBtn(172, 233, 296, 28, () => {
+    };
+    const doDiveMapBtn = () => {
+      mapFocus = 0;
       window.audio.sfxSelect();
       startWaveNode(run.pendingStage, chosenNodeIdx);
-    });
+    };
+
+    const leftBtnSel = mapFocus === 1 && mapBtn === 0;
+    const diveBtnSel = mapFocus === 1 && mapBtn === 1;
+    drawPanel(12, 233, 152, 28, leftBtnSel ? PALETTE.DARK_NAVY : PALETTE.BLACK, leftBtnSel ? PALETTE.WHITE : PALETTE.BLUE, PALETTE.BLACK);
+    drawPixelText(ctx, avail.length > 1 ? L(`[^/V] ${avail.length} ROUTES`, `[^/V] ${avail.length} HARU`) : L('[ESC] ABORT', '[ESC] KATKESTA'), 88, 243, 1, leftBtnSel ? PALETTE.SWE_GOLD : PALETTE.SILVER, 'center');
+    registerBtn(12, 233, 152, 28, doLeftMapBtn);
+
+    drawPanel(172, 233, 296, 28, PALETTE.BLUE, diveBtnSel ? PALETTE.SWE_GOLD : PALETTE.WHITE, PALETTE.BLACK);
+    drawPixelText(ctx, L(`[SPACE / ENTER] DIVE: ${zoneName(selectedZone)}!`, `[TÜHIK / ENTER] SUKELDU: ${zoneName(selectedZone)}!`), 320, 243, 1, PALETTE.WHITE, 'center');
+    registerBtn(172, 233, 296, 28, doDiveMapBtn);
 
     if (consumeKey('Escape')) { state = 'title'; window.audio.sfxClick(); return; }
-    if (consumeKey('Space', 'Enter')) { window.audio.sfxSelect(); startWaveNode(run.pendingStage, chosenNodeIdx); }
+    if (consumeKey('Space', 'Enter')) {
+      if (leftBtnSel) doLeftMapBtn();
+      else doDiveMapBtn();
+    }
   }
 
   // Avamenüü — KALAMÄNG (100% eesti keeles, 1 mängija, saavutustega!)
@@ -5043,15 +5194,27 @@
       });
 
       const barY = VIEW_H - 28;
-      const sfxW = 62;
-      const langW = 38;
-      const statW = VIEW_W - 16 - sfxW - langW - 8;
+      const sfxW = 58;
+      const langW = 34;
+      const verW = 40;
+      const helpW = 22;
+      const statW = VIEW_W - 16 - sfxW - langW - verW - helpW - 16;
       drawPanel(8, barY, statW, 23, PALETTE.ABYSS, PALETTE.BLUE, PALETTE.BLACK);
       const pearlSprite = getSpriteCanvas('ui_pearl', UI_SPRITES.pearl);
-      ctx.drawImage(pearlSprite, 14, barY + 7);
-      drawPixelText(ctx, `${saveData.pearls}  ${saveData.bestMass || 0}CM`, 26, barY + 9, 1, PALETTE.SWE_GOLD);
+      ctx.drawImage(pearlSprite, 13, barY + 7);
+      drawPixelText(ctx, `${saveData.pearls} ${saveData.bestMass || 0}CM`, 24, barY + 9, 1, PALETTE.SWE_GOLD);
 
-      const langX = 8 + statW + 4;
+      const helpX = 8 + statW + 4;
+      drawPanel(helpX, barY, helpW, 23, PALETTE.DARK_NAVY, PALETTE.WHITE, PALETTE.BLACK);
+      drawPixelText(ctx, '?', helpX + helpW / 2, barY + 9, 1, PALETTE.SWE_GOLD, 'center');
+      registerBtn(helpX, barY, helpW, 23, () => { tutorialPage = 0; tutorialReturn = 'title'; state = 'tutorial'; window.audio.sfxSelect(); });
+
+      const verX = helpX + helpW + 4;
+      drawPanel(verX, barY, verW, 23, PALETTE.DARK_NAVY, PALETTE.ICE_BLUE, PALETTE.BLACK);
+      drawPixelText(ctx, GAME_VERSION, verX + verW / 2, barY + 9, 1, PALETTE.WHITE, 'center');
+      registerBtn(verX, barY, verW, 23, () => { patchPage = 0; state = 'changelog'; window.audio.sfxSelect(); });
+
+      const langX = verX + verW + 4;
       drawPanel(langX, barY, langW, 23, PALETTE.DARK_NAVY, PALETTE.SWE_GOLD, PALETTE.BLACK);
       drawPixelText(ctx, isEt() ? 'ET' : 'EN', langX + langW / 2, barY + 9, 1, PALETTE.SWE_GOLD, 'center');
       registerBtn(langX, barY, langW, 23, toggleLang);
@@ -5063,15 +5226,7 @@
       return;
     }
 
-    // Desktop Title Menu (Single-Player)
-    drawPanel(48, 12, 384, 70, PALETTE.BLACK, PALETTE.WHITE, PALETTE.BLUE);
-    drawFishEntity('herring', 82, 36, 36, 1, Math.floor(animClock * 5) % 2);
-    drawFishEntity('tuna', 398, 36, 38, -1, Math.floor(animClock * 5 + 1) % 2);
-
-    drawPixelText(ctx, L('FISH GAME', 'KALAMÄNG'), VIEW_W / 2, 20, 3, PALETTE.WHITE, 'center', PALETTE.BLUE);
-    drawPixelText(ctx, L('BALTIC SEA -> NORTH SEA -> ATLANTIC OCEAN', 'LÄÄNEMERI -> PÕHJAMERI -> ATLANDI OOKEAN'), VIEW_W / 2, 50, 1, PALETTE.ICE_BLUE, 'center');
-    drawPixelText(ctx, L('EAT FISH * UNLOCK SPECIES & COLORS * BEAT BOSSES!', 'SÖÖ KALU * AVA LIIKE & VÄRVE * ALISTA BOSSID!'), VIEW_W / 2, 64, 1, PALETTE.SWE_GOLD, 'center');
-
+    // Desktop Title Menu (Single-Player — full arrow-key navigation across ALL buttons!)
     const items = [];
     if (canResume) {
       items.push({
@@ -5081,16 +5236,77 @@
       });
     }
     items.push(
-      { label: canResume ? L('NEW GAME', 'UUS MÄNG') : L('PLAY GAME', 'SUKELDU MÄNGIMA'), action: () => { state = 'lobby'; window.audio.sfxSelect(); } },
+      { label: canResume ? L('NEW GAME', 'UUS MÄNG') : L('PLAY GAME', 'SUKELDU MÄNGIMA'), action: () => { lobbyFocus = 0; lobbyBtn = 1; state = 'lobby'; window.audio.sfxSelect(); } },
       { label: L(`PEARL SHRINE [${saveData.pearls} PEARLS]`, `HÕBEVALGE PÜHAMU [${saveData.pearls} PÄRLIT]`), action: () => { state = 'shrine'; window.audio.sfxSelect(); } },
-      { label: L('SEA SPECIES CODEX', 'MERELIIKIDE KOGU'), action: () => { codexPage = 0; state = 'codex'; window.audio.sfxSelect(); } },
-      { label: L(`ACHIEVEMENTS [${achDone}/${ACHIEVEMENTS.length}]`, `SAAVUTUSED [${achDone}/${ACHIEVEMENTS.length}]`), isAch: true, action: () => { achPage = 0; state = 'achievements'; window.audio.sfxSelect(); } }
+      { label: L('SEA SPECIES CODEX', 'MERELIIKIDE KOGU'), action: () => { codexPage = 0; codexCursor = 2; state = 'codex'; window.audio.sfxSelect(); } },
+      { label: L(`ACHIEVEMENTS [${achDone}/${ACHIEVEMENTS.length}]`, `SAAVUTUSED [${achDone}/${ACHIEVEMENTS.length}]`), isAch: true, action: () => { achPage = 0; achCursor = 1; state = 'achievements'; window.audio.sfxSelect(); } }
     );
 
-    if (titleCursor >= items.length) titleCursor = 0;
-    if (consumeKey('ArrowUp', 'KeyW')) { titleCursor = (titleCursor + items.length - 1) % items.length; window.audio.sfxClick(); }
-    if (consumeKey('ArrowDown', 'KeyS')) { titleCursor = (titleCursor + 1) % items.length; window.audio.sfxClick(); }
-    if (consumeKey('Enter', 'Space')) { items[titleCursor].action(); }
+    const soundIdx = items.length;
+    const langIdx = items.length + 1;
+    const logIdx = items.length + 2;
+    const helpIdx = items.length + 3;
+    const totalTitleBtns = items.length + 4;
+    if (titleCursor >= totalTitleBtns) titleCursor = 0;
+
+    if (consumeKey('KeyV')) { patchPage = 0; patchCursor = 2; state = 'changelog'; window.audio.sfxSelect(); return; }
+    if (consumeKey('KeyH')) { tutorialPage = 0; tutorialReturn = 'title'; state = 'tutorial'; window.audio.sfxSelect(); return; }
+    if (consumeKey('ArrowUp', 'KeyW')) {
+      if (titleCursor === soundIdx || titleCursor === langIdx) titleCursor = items.length - 1;
+      else if (titleCursor === helpIdx) titleCursor = logIdx;
+      else if (titleCursor === logIdx) titleCursor = langIdx;
+      else if (titleCursor === 0) titleCursor = helpIdx;
+      else titleCursor--;
+      window.audio.sfxClick();
+    } else if (consumeKey('ArrowDown', 'KeyS')) {
+      if (titleCursor === logIdx) titleCursor = helpIdx;
+      else if (titleCursor === helpIdx) titleCursor = 0;
+      else if (titleCursor === soundIdx || titleCursor === langIdx) titleCursor = 0;
+      else if (titleCursor === items.length - 1) titleCursor = soundIdx;
+      else titleCursor++;
+      window.audio.sfxClick();
+    } else if (consumeKey('ArrowRight', 'KeyD')) {
+      if (titleCursor === soundIdx) titleCursor = langIdx;
+      else if (titleCursor === langIdx) titleCursor = soundIdx;
+      else if (titleCursor < items.length) titleCursor = logIdx;
+      else titleCursor = 0;
+      window.audio.sfxClick();
+    } else if (consumeKey('ArrowLeft', 'KeyA')) {
+      if (titleCursor === langIdx) titleCursor = soundIdx;
+      else if (titleCursor === soundIdx) titleCursor = langIdx;
+      else if (titleCursor === logIdx || titleCursor === helpIdx) titleCursor = 0;
+      else titleCursor = soundIdx;
+      window.audio.sfxClick();
+    }
+    if (consumeKey('Enter', 'Space')) {
+      if (titleCursor < items.length) { items[titleCursor].action(); return; }
+      if (titleCursor === soundIdx) { window.audio.toggleMute(); }
+      else if (titleCursor === langIdx) { toggleLang(); }
+      else if (titleCursor === logIdx) { patchPage = 0; patchCursor = 2; state = 'changelog'; window.audio.sfxSelect(); return; }
+      else if (titleCursor === helpIdx) { tutorialPage = 0; tutorialReturn = 'title'; state = 'tutorial'; window.audio.sfxSelect(); return; }
+    }
+
+    drawPanel(48, 12, 384, 70, PALETTE.BLACK, PALETTE.WHITE, PALETTE.BLUE);
+    drawFishEntity('herring', 82, 36, 36, 1, Math.floor(animClock * 5) % 2);
+    drawFishEntity('tuna', 398, 36, 38, -1, Math.floor(animClock * 5 + 1) % 2);
+
+    // Clickable Version Tag & Patch Notes button (top-right)
+    const logSel = titleCursor === logIdx;
+    drawPanel(436, 12, 40, 30, logSel ? PALETTE.BLUE : PALETTE.DARK_NAVY, logSel ? PALETTE.WHITE : PALETTE.ICE_BLUE, PALETTE.BLACK);
+    drawPixelText(ctx, GAME_VERSION, 456, 17, 1, PALETTE.SWE_GOLD, 'center');
+    drawPixelText(ctx, L('LOG', 'INFO'), 456, 29, 1, PALETTE.WHITE, 'center');
+    registerBtn(436, 12, 40, 30, () => { patchPage = 0; patchCursor = 2; state = 'changelog'; window.audio.sfxSelect(); });
+
+    // Clickable How-to-Play Tutorial button (below version tag)
+    const helpSel = titleCursor === helpIdx;
+    drawPanel(436, 48, 40, 30, helpSel ? PALETTE.BLUE : PALETTE.DARK_NAVY, helpSel ? PALETTE.WHITE : PALETTE.SWE_GOLD, PALETTE.BLACK);
+    drawPixelText(ctx, '?', 456, 53, 1, PALETTE.SWE_GOLD, 'center');
+    drawPixelText(ctx, L('HELP', 'ABI'), 456, 65, 1, PALETTE.WHITE, 'center');
+    registerBtn(436, 48, 40, 30, () => { tutorialPage = 0; tutorialReturn = 'title'; state = 'tutorial'; window.audio.sfxSelect(); });
+
+    drawPixelText(ctx, L('FISH GAME', 'KALAMÄNG'), VIEW_W / 2, 20, 3, PALETTE.WHITE, 'center', PALETTE.BLUE);
+    drawPixelText(ctx, L('BALTIC SEA -> NORTH SEA -> ATLANTIC OCEAN', 'LÄÄNEMERI -> PÕHJAMERI -> ATLANDI OOKEAN'), VIEW_W / 2, 50, 1, PALETTE.ICE_BLUE, 'center');
+    drawPixelText(ctx, L('EAT FISH * UNLOCK SPECIES & COLORS * BEAT BOSSES!', 'SÖÖ KALU * AVA LIIKE & VÄRVE * ALISTA BOSSID!'), VIEW_W / 2, 64, 1, PALETTE.SWE_GOLD, 'center');
 
     const startY = canResume ? 88 : 92;
     const stepY = canResume ? 26 : 31;
@@ -5111,7 +5327,8 @@
       });
     });
 
-    drawPanel(20, 224, 368, 36, PALETTE.ABYSS, PALETTE.BLUE, PALETTE.BLACK);
+    const soundSel = titleCursor === soundIdx;
+    drawPanel(20, 224, 368, 36, soundSel ? PALETTE.DARK_NAVY : PALETTE.ABYSS, soundSel ? PALETTE.WHITE : PALETTE.BLUE, PALETTE.BLACK);
     const pearlSprite = getSpriteCanvas('ui_pearl', UI_SPRITES.pearl);
     ctx.drawImage(pearlSprite, 29, 231);
     const fishCnt = getUnlockedCount(saveData.unlockedFish);
@@ -5130,14 +5347,15 @@
         `[M] SOUND:${window.audio.muted ? 'OFF' : 'ON'}   WINS:${saveData.victories || 0}   ACH:${achDone}/${ACHIEVEMENTS.length}`,
         `[M] HELI:${window.audio.muted ? 'MAAS' : 'SEES'}   VÕIDUD:${saveData.victories || 0}   SAAV:${achDone}/${ACHIEVEMENTS.length}`
       ),
-      43, 247, 1, PALETTE.ICE_BLUE
+      43, 247, 1, soundSel ? PALETTE.SWE_GOLD : PALETTE.ICE_BLUE
     );
-    registerBtn(20, 224, 368, 36, () => { window.audio.toggleMute(); });
+    registerBtn(20, 224, 368, 36, () => { titleCursor = soundIdx; window.audio.toggleMute(); });
 
-    drawPanel(394, 224, 66, 36, PALETTE.DARK_NAVY, PALETTE.SWE_GOLD, PALETTE.BLACK);
-    drawPixelText(ctx, L('[L] LANG', '[L] KEEL'), 427, 232, 1, PALETTE.ICE_BLUE, 'center');
+    const langSel = titleCursor === langIdx;
+    drawPanel(394, 224, 66, 36, langSel ? PALETTE.BLUE : PALETTE.DARK_NAVY, langSel ? PALETTE.WHITE : PALETTE.SWE_GOLD, PALETTE.BLACK);
+    drawPixelText(ctx, L('[L] LANG', '[L] KEEL'), 427, 232, 1, langSel ? PALETTE.WHITE : PALETTE.ICE_BLUE, 'center');
     drawPixelText(ctx, isEt() ? 'ET > EN' : 'EN > ET', 427, 246, 1, PALETTE.SWE_GOLD, 'center');
-    registerBtn(394, 224, 66, 36, toggleLang);
+    registerBtn(394, 224, 66, 36, () => { titleCursor = langIdx; toggleLang(); });
   }
 
   // Ühe mängija kala ja ookeani värvipaleti valik (haruldusega avatavad kalad & paletid!)
@@ -5238,22 +5456,38 @@
       return;
     }
 
-    // Desktop single-player lobby (2 spacious panels: Fish + Ocean Color Palette)
-    if (consumeKey('KeyA', 'ArrowLeft')) { selectedFishIdx = (selectedFishIdx + PLAYABLE_SPECIES.length - 1) % PLAYABLE_SPECIES.length; window.audio.sfxClick(); }
-    if (consumeKey('KeyD', 'ArrowRight')) { selectedFishIdx = (selectedFishIdx + 1) % PLAYABLE_SPECIES.length; window.audio.sfxClick(); }
-    if (consumeKey('KeyW', 'ArrowUp')) { selectedPaletteIdx = (selectedPaletteIdx + FISH_PALETTES.length - 1) % FISH_PALETTES.length; window.audio.sfxClick(); }
-    if (consumeKey('KeyS', 'ArrowDown')) { selectedPaletteIdx = (selectedPaletteIdx + 1) % FISH_PALETTES.length; window.audio.sfxClick(); }
+    // Desktop single-player lobby (full arrow-key navigation: Fish -> Palette -> Mouse -> Back/Dive)
+    if (consumeKey('ArrowUp', 'KeyW')) { lobbyFocus = (lobbyFocus + 3) % 4; window.audio.sfxClick(); }
+    if (consumeKey('ArrowDown', 'KeyS')) { lobbyFocus = (lobbyFocus + 1) % 4; window.audio.sfxClick(); }
+    if (consumeKey('ArrowLeft', 'KeyA')) {
+      if (lobbyFocus === 0) selectedFishIdx = (selectedFishIdx + PLAYABLE_SPECIES.length - 1) % PLAYABLE_SPECIES.length;
+      else if (lobbyFocus === 1) selectedPaletteIdx = (selectedPaletteIdx + FISH_PALETTES.length - 1) % FISH_PALETTES.length;
+      else if (lobbyFocus === 2) mouseControl = !mouseControl;
+      else lobbyBtn = 1 - lobbyBtn;
+      window.audio.sfxClick();
+    }
+    if (consumeKey('ArrowRight', 'KeyD')) {
+      if (lobbyFocus === 0) selectedFishIdx = (selectedFishIdx + 1) % PLAYABLE_SPECIES.length;
+      else if (lobbyFocus === 1) selectedPaletteIdx = (selectedPaletteIdx + 1) % FISH_PALETTES.length;
+      else if (lobbyFocus === 2) mouseControl = !mouseControl;
+      else lobbyBtn = 1 - lobbyBtn;
+      window.audio.sfxClick();
+    }
     if (consumeKey('KeyT')) { mouseControl = !mouseControl; window.audio.sfxClick(); }
     if (consumeKey('Escape')) { state = 'title'; window.audio.sfxClick(); return; }
-    if (consumeKey('Space', 'Enter')) { tryDive(); return; }
+    if (consumeKey('Space', 'Enter')) {
+      if (lobbyFocus === 2) { mouseControl = !mouseControl; window.audio.sfxClick(); }
+      else if (lobbyFocus === 3 && lobbyBtn === 0) { state = 'title'; window.audio.sfxClick(); return; }
+      else { tryDive(); return; }
+    }
 
     drawPanel(14, 8, 452, 26, PALETTE.BLACK, PALETTE.WHITE, PALETTE.BLUE);
     drawPixelText(ctx, L(`SELECT FISH (${getUnlockedCount(saveData.unlockedFish)}/${PLAYABLE_SPECIES.length}) & COLOR PALETTE (${getUnlockedCount(saveData.unlockedPalettes)}/${FISH_PALETTES.length})`, `VALI KALA (${getUnlockedCount(saveData.unlockedFish)}/${PLAYABLE_SPECIES.length}) JA VÄRVIPALETT (${getUnlockedCount(saveData.unlockedPalettes)}/${FISH_PALETTES.length})`), VIEW_W / 2, 17, 1, PALETTE.WHITE, 'center');
 
     // Left Panel: Playable Fish Selector
     const fx = 14, fy = 40, fw = 256, fh = 186;
-    drawPanel(fx, fy, fw, fh, PALETTE.DARK_NAVY, fishOpen ? PALETTE.WHITE : PALETTE.DEEP_BLUE, PALETTE.BLUE);
-    drawPixelText(ctx, L('[A/D OR </>] SELECT FISH', '[A/D VÕI </>] VALI KALA'), fx + fw / 2, fy + 8, 1, PALETTE.SILVER, 'center');
+    drawPanel(fx, fy, fw, fh, PALETTE.DARK_NAVY, lobbyFocus === 0 ? PALETTE.SWE_GOLD : (fishOpen ? PALETTE.WHITE : PALETTE.DEEP_BLUE), PALETTE.BLUE);
+    drawPixelText(ctx, L('[</>] SELECT FISH', '[</>] VALI KALA'), fx + fw / 2, fy + 8, 1, lobbyFocus === 0 ? PALETTE.SWE_GOLD : PALETTE.SILVER, 'center');
 
     ctx.save();
     if (!fishOpen) ctx.globalAlpha = 0.28;
@@ -5297,14 +5531,15 @@
 
     // Right Panel: Ocean Color Palette Selector + Controls
     const px = 278, py = 40, pw = 188, ph = 186;
-    drawPanel(px, py, pw, ph, PALETTE.DARK_NAVY, palOpen ? PALETTE.SWE_GOLD : PALETTE.DEEP_BLUE, PALETTE.BLUE);
-    drawPixelText(ctx, L('[W/S OR ^/V] COLOR PALETTE', '[W/S VÕI ^/V] VÄRVIPALETT'), px + pw / 2, py + 8, 1, PALETTE.SILVER, 'center');
+    drawPanel(px, py, pw, ph, PALETTE.DARK_NAVY, lobbyFocus === 1 ? PALETTE.SWE_GOLD : (palOpen ? PALETTE.WHITE : PALETTE.DEEP_BLUE), PALETTE.BLUE);
+    drawPixelText(ctx, L('[</>] COLOR PALETTE', '[</>] VÄRVIPALETT'), px + pw / 2, py + 8, 1, lobbyFocus === 1 ? PALETTE.SWE_GOLD : PALETTE.SILVER, 'center');
 
     drawPaletteSwatch(ctx, pal.swatches, px + pw / 2 - 36, py + 28, 72, 24);
 
     drawPanel(px + 10, py + 26, 22, 28, PALETTE.BLACK, PALETTE.WHITE, PALETTE.BLUE);
     drawPixelText(ctx, '<', px + 21, py + 33, 2, PALETTE.WHITE, 'center');
     registerBtn(px + 8, py + 24, 26, 32, () => {
+      lobbyFocus = 1;
       selectedPaletteIdx = (selectedPaletteIdx + FISH_PALETTES.length - 1) % FISH_PALETTES.length;
       window.audio.sfxClick();
     });
@@ -5312,6 +5547,7 @@
     drawPanel(px + pw - 32, py + 26, 22, 28, PALETTE.BLACK, PALETTE.WHITE, PALETTE.BLUE);
     drawPixelText(ctx, '>', px + pw - 21, py + 33, 2, PALETTE.WHITE, 'center');
     registerBtn(px + pw - 34, py + 24, 26, 32, () => {
+      lobbyFocus = 1;
       selectedPaletteIdx = (selectedPaletteIdx + 1) % FISH_PALETTES.length;
       window.audio.sfxClick();
     });
@@ -5321,20 +5557,24 @@
     drawPixelText(ctx, palOpen ? L('PALETTE UNLOCKED!', 'PALETT AVATUD!') : L('LOCKED - EAT FISH AT SEA!', 'LUKUS - SÖÖ KALU MERES!'), px + pw / 2, py + 92, 1, palOpen ? PALETTE.MOSS_GREEN : PALETTE.CORAL, 'center');
 
     // Controls Box inside Right Panel
-    drawPanel(px + 8, py + 112, pw - 16, 64, PALETTE.BLACK, PALETTE.BLUE, PALETTE.BLACK);
+    const mouseSel = lobbyFocus === 2;
+    drawPanel(px + 8, py + 112, pw - 16, 64, mouseSel ? PALETTE.DARK_NAVY : PALETTE.BLACK, mouseSel ? PALETTE.SWE_GOLD : PALETTE.BLUE, PALETTE.BLACK);
     drawPixelText(ctx, L('CONTROLS:', 'JUHTIMINE:'), px + pw / 2, py + 119, 1, PALETTE.ICE_BLUE, 'center');
     drawPixelText(ctx, L('WASD / ARROWS + SPACE', 'WASD / NOOLED + TÜHIK'), px + pw / 2, py + 133, 1, PALETTE.WHITE, 'center');
-    drawPixelText(ctx, L(`[T] MOUSE: ${mouseControl ? 'ON' : 'OFF'}`, `[T] HIIR: ${mouseControl ? 'SEES' : 'MAAS'}`), px + pw / 2, py + 152, 1, mouseControl ? PALETTE.SWE_GOLD : PALETTE.SILVER, 'center');
+    drawPixelText(ctx, L(`[T] MOUSE: ${mouseControl ? 'ON' : 'OFF'}`, `[T] HIIR: ${mouseControl ? 'SEES' : 'MAAS'}`), px + pw / 2, py + 152, 1, (mouseSel || mouseControl) ? PALETTE.SWE_GOLD : PALETTE.SILVER, 'center');
     registerBtn(px + 8, py + 146, pw - 16, 28, () => {
+      lobbyFocus = 2;
       mouseControl = !mouseControl;
       window.audio.sfxClick();
     });
 
-    drawPanel(14, 233, 118, 27, PALETTE.BLACK, PALETTE.BLUE, PALETTE.BLACK);
+    const backBtnSel = lobbyFocus === 3 && lobbyBtn === 0;
+    const diveBtnSel = lobbyFocus === 3 && lobbyBtn === 1;
+    drawPanel(14, 233, 118, 27, backBtnSel ? PALETTE.BLUE : PALETTE.BLACK, backBtnSel ? PALETTE.SWE_GOLD : PALETTE.BLUE, PALETTE.BLACK);
     drawPixelText(ctx, L('[ESC] BACK', '[ESC] TAGASI'), 73, 243, 1, PALETTE.WHITE, 'center');
     registerBtn(14, 233, 118, 27, () => { state = 'title'; window.audio.sfxClick(); });
 
-    drawPanel(144, 233, 322, 27, canStart ? PALETTE.BLUE : PALETTE.DARK_NAVY, canStart ? PALETTE.WHITE : PALETTE.DEEP_BLUE, PALETTE.BLACK);
+    drawPanel(144, 233, 322, 27, canStart ? PALETTE.BLUE : PALETTE.DARK_NAVY, diveBtnSel ? PALETTE.SWE_GOLD : (canStart ? PALETTE.WHITE : PALETTE.DEEP_BLUE), PALETTE.BLACK);
     drawPixelText(ctx, canStart ? L('[SPACE / ENTER] DIVE IN!', '[TÜHIK / ENTER] SUKELDU MÄNGIMA!') : L('SELECT AN UNLOCKED FISH & PALETTE!', 'VALI AVATUD KALA JA VÄRVIPALETT!'), 305, 243, 1, canStart ? PALETTE.WHITE : PALETTE.CORAL, 'center');
     registerBtn(144, 233, 322, 27, tryDive);
   }
@@ -5426,15 +5666,57 @@
     ctx.drawImage(pearlSprite, 458 - pTxtW - 14, 17);
     drawPixelText(ctx, pTxt, 458, 18, 1, PALETTE.ICE_BLUE, 'right');
 
-    if (consumeKey('ArrowUp', 'KeyW')) { shrineCursor = (shrineCursor + 6) % 8; window.audio.sfxClick(); }
-    if (consumeKey('ArrowDown', 'KeyS')) { shrineCursor = (shrineCursor + 2) % 8; window.audio.sfxClick(); }
-    if (consumeKey('ArrowLeft', 'KeyA', 'ArrowRight', 'KeyD')) {
-      shrineCursor = shrineCursor % 2 === 0 ? shrineCursor + 1 : shrineCursor - 1;
+    const doShrineReset = () => {
+      if (!confirmReset) {
+        confirmReset = true;
+        window.audio.sfxClick();
+      } else {
+        const keepLang = saveData.lang;
+        clearActiveRun();
+        localStorage.removeItem(SAVE_KEY);
+        localStorage.removeItem(LEGACY_SAVE_KEY);
+        saveData = loadSave();
+        if (keepLang) {
+          saveData.lang = keepLang;
+          writeSave();
+        }
+        selectedFishIdx = 0;
+        selectedPaletteIdx = 0;
+        confirmReset = false;
+        window.audio.sfxDeath();
+      }
+    };
+
+    if (consumeKey('ArrowUp', 'KeyW')) {
+      if (shrineCursor >= 8) shrineCursor = shrineCursor === 10 ? 7 : 6;
+      else if (shrineCursor < 2) shrineCursor = shrineCursor === 0 ? 8 : 9;
+      else shrineCursor -= 2;
+      window.audio.sfxClick();
+    }
+    if (consumeKey('ArrowDown', 'KeyS')) {
+      if (shrineCursor >= 8) shrineCursor = shrineCursor === 10 ? 1 : 0;
+      else if (shrineCursor >= 6) shrineCursor = shrineCursor === 6 ? 8 : 9;
+      else shrineCursor += 2;
+      window.audio.sfxClick();
+    }
+    if (consumeKey('ArrowLeft', 'KeyA')) {
+      if (shrineCursor >= 8) shrineCursor = 8 + ((shrineCursor - 8 + 2) % 3);
+      else shrineCursor = shrineCursor % 2 === 0 ? shrineCursor + 1 : shrineCursor - 1;
+      window.audio.sfxClick();
+    }
+    if (consumeKey('ArrowRight', 'KeyD')) {
+      if (shrineCursor >= 8) shrineCursor = 8 + ((shrineCursor - 8 + 1) % 3);
+      else shrineCursor = shrineCursor % 2 === 0 ? shrineCursor + 1 : shrineCursor - 1;
       window.audio.sfxClick();
     }
 
-    if (consumeKey('Enter', 'Space')) { tryBuy(shrineCursor); }
-    if (consumeKey('Escape')) { confirmReset = false; state = 'title'; window.audio.sfxClick(); }
+    if (consumeKey('Enter', 'Space')) {
+      if (shrineCursor < 8) tryBuy(shrineCursor);
+      else if (shrineCursor === 8) { confirmReset = false; state = 'title'; window.audio.sfxClick(); return; }
+      else if (shrineCursor === 9) { confirmReset = false; lobbyFocus = 0; lobbyBtn = 1; state = 'lobby'; window.audio.sfxSelect(); return; }
+      else doShrineReset();
+    }
+    if (consumeKey('Escape')) { confirmReset = false; state = 'title'; window.audio.sfxClick(); return; }
 
     PERM_UPGRADES.forEach((upg, idx) => {
       const col = idx % 2;
@@ -5473,36 +5755,17 @@
       });
     });
 
-    drawPanel(12, 232, 128, 28, PALETTE.BLACK, PALETTE.BLUE, PALETTE.BLACK);
+    drawPanel(12, 232, 128, 28, shrineCursor === 8 ? PALETTE.BLUE : PALETTE.BLACK, shrineCursor === 8 ? PALETTE.SWE_GOLD : PALETTE.BLUE, PALETTE.BLACK);
     drawPixelText(ctx, L('[ESC] MAIN MENU', '[ESC] PEAMENÜÜ'), 76, 242, 1, PALETTE.WHITE, 'center');
     registerBtn(12, 232, 128, 28, () => { confirmReset = false; state = 'title'; window.audio.sfxClick(); });
 
-    drawPanel(148, 232, 198, 28, PALETTE.BLUE, PALETTE.WHITE, PALETTE.BLACK);
+    drawPanel(148, 232, 198, 28, PALETTE.BLUE, shrineCursor === 9 ? PALETTE.SWE_GOLD : PALETTE.WHITE, PALETTE.BLACK);
     drawPixelText(ctx, L('DIVE IN TO PLAY >', 'SUKELDU MÄNGIMA >'), 247, 242, 1, PALETTE.WHITE, 'center');
-    registerBtn(148, 232, 198, 28, () => { confirmReset = false; state = 'lobby'; window.audio.sfxSelect(); });
+    registerBtn(148, 232, 198, 28, () => { confirmReset = false; lobbyFocus = 0; lobbyBtn = 1; state = 'lobby'; window.audio.sfxSelect(); });
 
-    drawPanel(354, 232, 114, 28, PALETTE.BLACK, PALETTE.DEEP_BLUE, PALETTE.BLACK);
-    drawPixelText(ctx, confirmReset ? L('SURE? CLICK!', 'KINDEL? KLÕPSA!') : L('RESET SAVE', 'NULLI SEIS'), 411, 242, 1, confirmReset ? PALETTE.CRIMSON : PALETTE.SILVER, 'center');
-    registerBtn(354, 232, 114, 28, () => {
-      if (!confirmReset) {
-        confirmReset = true;
-        window.audio.sfxClick();
-      } else {
-        const keepLang = saveData.lang;
-        clearActiveRun();
-        localStorage.removeItem(SAVE_KEY);
-        localStorage.removeItem(LEGACY_SAVE_KEY);
-        saveData = loadSave();
-        if (keepLang) {
-          saveData.lang = keepLang;
-          writeSave();
-        }
-        selectedFishIdx = 0;
-        selectedPaletteIdx = 0;
-        confirmReset = false;
-        window.audio.sfxDeath();
-      }
-    });
+    drawPanel(354, 232, 114, 28, shrineCursor === 10 ? PALETTE.DARK_NAVY : PALETTE.BLACK, shrineCursor === 10 ? PALETTE.WHITE : PALETTE.DEEP_BLUE, PALETTE.BLACK);
+    drawPixelText(ctx, confirmReset ? L('SURE? CLICK!', 'KINDEL? KLÕPSA!') : L('RESET SAVE', 'NULLI SEIS'), 411, 242, 1, confirmReset ? PALETTE.CRIMSON : (shrineCursor === 10 ? PALETTE.SWE_GOLD : PALETTE.SILVER), 'center');
+    registerBtn(354, 232, 114, 28, doShrineReset);
   }
 
   // 3 mere regiooni liikide välimääraja (Läänemeri, Põhjameri, Atlandi ookean + 3 bossi!)
@@ -5572,12 +5835,17 @@
     const deskPages = 4;
     const deskPage = ((codexPage % deskPages) + deskPages) % deskPages;
     if (consumeKey('ArrowLeft', 'KeyA')) {
-      codexPage = (deskPage + deskPages - 1) % deskPages;
+      codexCursor = (codexCursor + 2) % 3;
       window.audio.sfxClick();
     }
     if (consumeKey('ArrowRight', 'KeyD')) {
-      codexPage = (deskPage + 1) % deskPages;
+      codexCursor = (codexCursor + 1) % 3;
       window.audio.sfxClick();
+    }
+    if (consumeKey('Enter', 'Space')) {
+      if (codexCursor === 0) { state = 'title'; window.audio.sfxClick(); return; }
+      if (codexCursor === 1) { codexPage = (deskPage + deskPages - 1) % deskPages; window.audio.sfxClick(); }
+      else { codexPage = (deskPage + 1) % deskPages; window.audio.sfxClick(); }
     }
 
     const pageTitles = isEt() ? [
@@ -5647,17 +5915,17 @@
       });
     }
 
-    drawPanel(12, 234, 118, 26, PALETTE.BLACK, PALETTE.BLUE, PALETTE.BLACK);
+    drawPanel(12, 234, 118, 26, codexCursor === 0 ? PALETTE.BLUE : PALETTE.BLACK, codexCursor === 0 ? PALETTE.SWE_GOLD : PALETTE.BLUE, PALETTE.BLACK);
     drawPixelText(ctx, L('[ESC] BACK', '[ESC] TAGASI'), 71, 244, 1, PALETTE.WHITE, 'center');
     registerBtn(12, 234, 118, 26, () => { state = 'title'; window.audio.sfxClick(); });
 
-    drawPanel(138, 234, 160, 26, PALETTE.DARK_NAVY, PALETTE.WHITE, PALETTE.BLACK);
-    drawPixelText(ctx, L('< [<] PREV PAGE', '< [<] EELMINE LK'), 218, 244, 1, PALETTE.WHITE, 'center');
-    registerBtn(138, 234, 160, 26, () => { codexPage = (deskPage + deskPages - 1) % deskPages; window.audio.sfxClick(); });
+    drawPanel(138, 234, 160, 26, codexCursor === 1 ? PALETTE.BLUE : PALETTE.DARK_NAVY, codexCursor === 1 ? PALETTE.SWE_GOLD : PALETTE.WHITE, PALETTE.BLACK);
+    drawPixelText(ctx, L('< PREV PAGE', '< EELMINE LK'), 218, 244, 1, PALETTE.WHITE, 'center');
+    registerBtn(138, 234, 160, 26, () => { codexCursor = 1; codexPage = (deskPage + deskPages - 1) % deskPages; window.audio.sfxClick(); });
 
-    drawPanel(306, 234, 162, 26, PALETTE.BLUE, PALETTE.WHITE, PALETTE.BLACK);
-    drawPixelText(ctx, L('NEXT PAGE [>] >', 'JÄRGMINE LK [>] >'), 387, 244, 1, PALETTE.WHITE, 'center');
-    registerBtn(306, 234, 162, 26, () => { codexPage = (deskPage + 1) % deskPages; window.audio.sfxClick(); });
+    drawPanel(306, 234, 162, 26, codexCursor === 2 ? PALETTE.BLUE : PALETTE.DARK_NAVY, codexCursor === 2 ? PALETTE.SWE_GOLD : PALETTE.WHITE, PALETTE.BLACK);
+    drawPixelText(ctx, L('NEXT PAGE >', 'JÄRGMINE LK >'), 387, 244, 1, PALETTE.WHITE, 'center');
+    registerBtn(306, 234, 162, 26, () => { codexCursor = 2; codexPage = (deskPage + 1) % deskPages; window.audio.sfxClick(); });
     if (consumeKey('Escape')) { state = 'title'; window.audio.sfxClick(); }
   }
 
@@ -5711,8 +5979,11 @@
     // Desktop Achievements (2 pages x 6 achievements)
     const totalPages = Math.ceil(ACHIEVEMENTS.length / 6);
     achPage = ((achPage % totalPages) + totalPages) % totalPages;
-    if (consumeKey('ArrowLeft', 'KeyA')) { achPage = (achPage + totalPages - 1) % totalPages; window.audio.sfxClick(); }
-    if (consumeKey('ArrowRight', 'KeyD')) { achPage = (achPage + 1) % totalPages; window.audio.sfxClick(); }
+    if (consumeKey('ArrowLeft', 'KeyA', 'ArrowRight', 'KeyD')) { achCursor = 1 - achCursor; window.audio.sfxClick(); }
+    if (consumeKey('Enter', 'Space')) {
+      if (achCursor === 0) { state = 'title'; window.audio.sfxClick(); return; }
+      achPage = (achPage + 1) % totalPages; window.audio.sfxClick();
+    }
     if (consumeKey('Escape')) { state = 'title'; window.audio.sfxClick(); return; }
 
     drawPanel(12, 8, 456, 26, PALETTE.BLACK, PALETTE.WHITE, PALETTE.BLUE);
@@ -5739,13 +6010,222 @@
       }
     });
 
-    drawPanel(12, 232, 130, 28, PALETTE.BLACK, PALETTE.BLUE, PALETTE.BLACK);
+    drawPanel(12, 232, 130, 28, achCursor === 0 ? PALETTE.BLUE : PALETTE.BLACK, achCursor === 0 ? PALETTE.SWE_GOLD : PALETTE.BLUE, PALETTE.BLACK);
     drawPixelText(ctx, L('[ESC] BACK', '[ESC] TAGASI'), 77, 242, 1, PALETTE.WHITE, 'center');
     registerBtn(12, 232, 130, 28, () => { state = 'title'; window.audio.sfxClick(); });
 
-    drawPanel(150, 232, 318, 28, PALETTE.BLUE, PALETTE.WHITE, PALETTE.BLACK);
-    drawPixelText(ctx, L(`[</>] PAGE ${achPage + 1}/${totalPages} - SWITCH PAGE >`, `[</>] LEHT ${achPage + 1}/${totalPages} - VAHETA LEHTE >`), 309, 242, 1, PALETTE.WHITE, 'center');
-    registerBtn(150, 232, 318, 28, () => { achPage = (achPage + 1) % totalPages; window.audio.sfxClick(); });
+    drawPanel(150, 232, 318, 28, achCursor === 1 ? PALETTE.BLUE : PALETTE.DARK_NAVY, achCursor === 1 ? PALETTE.SWE_GOLD : PALETTE.WHITE, PALETTE.BLACK);
+    drawPixelText(ctx, L(`PAGE ${achPage + 1}/${totalPages} - SWITCH PAGE >`, `LEHT ${achPage + 1}/${totalPages} - VAHETA LEHTE >`), 309, 242, 1, PALETTE.WHITE, 'center');
+    registerBtn(150, 232, 318, 28, () => { achCursor = 1; achPage = (achPage + 1) % totalPages; window.audio.sfxClick(); });
+  }
+
+  // Patch Notes / Changelog Screen (bilingual EN/ET, spoiler-free)
+  function updateAndRenderChangelog() {
+    uiButtons = [];
+    ctx.fillStyle = PALETTE.ABYSS;
+    ctx.fillRect(0, 0, VIEW_W, VIEW_H);
+
+    const totalPages = PATCH_NOTES.length;
+    patchPage = ((patchPage % totalPages) + totalPages) % totalPages;
+    const note = PATCH_NOTES[patchPage];
+    const noteTitle = isEt() ? note.etTitle : note.title;
+    const noteItems = isEt() ? note.etItems : note.items;
+
+    if (isMobileUI) {
+      drawPanel(6, 5, VIEW_W - 12, 22, PALETTE.BLACK, PALETTE.WHITE, PALETTE.BLUE);
+      drawPixelText(ctx, L(`PATCH NOTES (${patchPage + 1}/${totalPages})`, `UUENDUSED (${patchPage + 1}/${totalPages})`), VIEW_W / 2, 13, 1, PALETTE.SWE_GOLD, 'center');
+
+      const cardH = VIEW_H - 64;
+      drawPanel(6, 31, VIEW_W - 12, cardH, PALETTE.DARK_NAVY, PALETTE.ICE_BLUE, PALETTE.BLUE);
+      const maxHdr = Math.max(24, Math.floor((VIEW_W - 24) / 6));
+      const hdrTxt = `${note.version} - ${noteTitle}`.slice(0, maxHdr);
+      drawPixelText(ctx, hdrTxt, VIEW_W / 2, 39, 1, PALETTE.SWE_GOLD, 'center');
+
+      const maxLine = Math.max(24, Math.floor((VIEW_W - 28) / 6));
+      noteItems.forEach((line, idx) => {
+        drawPixelText(ctx, `* ${line}`.slice(0, maxLine), 14, 58 + idx * 20, 1, idx % 2 === 0 ? PALETTE.WHITE : PALETTE.ICE_BLUE);
+      });
+
+      const botY = VIEW_H - 29;
+      const halfW = Math.floor((VIEW_W - 16) / 2);
+      drawPanel(6, botY, halfW, 24, PALETTE.BLACK, PALETTE.BLUE, PALETTE.BLACK);
+      drawPixelText(ctx, L('BACK', 'TAGASI'), 6 + halfW / 2, botY + 9, 1, PALETTE.WHITE, 'center');
+      registerBtn(6, botY, halfW, 24, () => { state = 'title'; window.audio.sfxClick(); });
+
+      drawPanel(10 + halfW, botY, VIEW_W - 16 - halfW, 24, PALETTE.BLUE, PALETTE.WHITE, PALETTE.BLACK);
+      drawPixelText(ctx, L('OLDER >', 'VANEM >'), 10 + halfW + (VIEW_W - 16 - halfW) / 2, botY + 9, 1, PALETTE.WHITE, 'center');
+      registerBtn(10 + halfW, botY, VIEW_W - 16 - halfW, 24, () => { patchPage = (patchPage + 1) % totalPages; window.audio.sfxClick(); });
+      return;
+    }
+
+    // Desktop Patch Notes
+    if (consumeKey('ArrowLeft', 'KeyA')) { patchCursor = (patchCursor + 2) % 3; window.audio.sfxClick(); }
+    if (consumeKey('ArrowRight', 'KeyD')) { patchCursor = (patchCursor + 1) % 3; window.audio.sfxClick(); }
+    if (consumeKey('Enter', 'Space')) {
+      if (patchCursor === 0) { state = 'title'; window.audio.sfxClick(); return; }
+      if (patchCursor === 1) { patchPage = (patchPage + totalPages - 1) % totalPages; window.audio.sfxClick(); }
+      else { patchPage = (patchPage + 1) % totalPages; window.audio.sfxClick(); }
+    }
+    if (consumeKey('Escape')) { state = 'title'; window.audio.sfxClick(); return; }
+
+    drawPanel(12, 8, 456, 26, PALETTE.BLACK, PALETTE.WHITE, PALETTE.BLUE);
+    drawPixelText(ctx, L(`PATCH NOTES - ${GAME_VERSION} (PG ${patchPage + 1}/${totalPages})`, `UUENDUSTE LOGI - ${GAME_VERSION} (LK ${patchPage + 1}/${totalPages})`), VIEW_W / 2, 17, 1, PALETTE.SWE_GOLD, 'center');
+
+    drawPanel(12, 40, 456, 186, PALETTE.DARK_NAVY, PALETTE.ICE_BLUE, PALETTE.BLUE);
+    drawPixelText(ctx, `${note.version}`, VIEW_W / 2, 52, 2, PALETTE.SWE_GOLD, 'center', PALETTE.BLUE);
+    drawPixelText(ctx, noteTitle, VIEW_W / 2, 74, 1, PALETTE.ICE_BLUE, 'center');
+
+    noteItems.forEach((line, idx) => {
+      drawPixelText(ctx, `* ${line}`, 36, 102 + idx * 28, 1, idx % 2 === 0 ? PALETTE.WHITE : PALETTE.OFF_WHITE);
+    });
+
+    drawPanel(12, 232, 118, 28, patchCursor === 0 ? PALETTE.BLUE : PALETTE.BLACK, patchCursor === 0 ? PALETTE.SWE_GOLD : PALETTE.BLUE, PALETTE.BLACK);
+    drawPixelText(ctx, L('[ESC] BACK', '[ESC] TAGASI'), 71, 242, 1, PALETTE.WHITE, 'center');
+    registerBtn(12, 232, 118, 28, () => { state = 'title'; window.audio.sfxClick(); });
+
+    drawPanel(138, 232, 160, 28, patchCursor === 1 ? PALETTE.BLUE : PALETTE.DARK_NAVY, patchCursor === 1 ? PALETTE.SWE_GOLD : PALETTE.WHITE, PALETTE.BLACK);
+    drawPixelText(ctx, L('< NEWER', '< UUEM'), 218, 242, 1, PALETTE.WHITE, 'center');
+    registerBtn(138, 232, 160, 28, () => { patchCursor = 1; patchPage = (patchPage + totalPages - 1) % totalPages; window.audio.sfxClick(); });
+
+    drawPanel(306, 232, 162, 28, patchCursor === 2 ? PALETTE.BLUE : PALETTE.DARK_NAVY, patchCursor === 2 ? PALETTE.SWE_GOLD : PALETTE.WHITE, PALETTE.BLACK);
+    drawPixelText(ctx, L('OLDER >', 'VANEM >'), 387, 242, 1, PALETTE.WHITE, 'center');
+    registerBtn(306, 232, 162, 28, () => { patchCursor = 2; patchPage = (patchPage + 1) % totalPages; window.audio.sfxClick(); });
+  }
+
+  // First-Run & On-Demand Interactive Tutorial Screen (spoiler-free, bilingual EN/ET)
+  function updateAndRenderTutorial() {
+    uiButtons = [];
+    ctx.fillStyle = PALETTE.ABYSS;
+    ctx.fillRect(0, 0, VIEW_W, VIEW_H);
+
+    const finishTutorial = () => {
+      if (!saveData.tutorialSeen) {
+        saveData.tutorialSeen = true;
+        writeSave();
+      }
+      state = tutorialReturn || 'title';
+      window.audio.sfxSelect();
+    };
+
+    const anim = Math.floor(animClock * 5) % 2;
+    const pearlIcon = getSpriteCanvas('ui_pearl', UI_SPRITES.pearl);
+    const trophyIcon = getSpriteCanvas('ui_trophy', UI_SPRITES.trophy);
+
+    if (isMobileUI) {
+      tutorialPage = tutorialPage % 2;
+      drawPanel(6, 5, VIEW_W - 12, 22, PALETTE.BLACK, PALETTE.WHITE, PALETTE.BLUE);
+      drawPixelText(ctx, L(`HOW TO PLAY (${tutorialPage + 1}/2)`, `KUIDAS MÄNGIDA (${tutorialPage + 1}/2)`), VIEW_W / 2, 13, 1, PALETTE.SWE_GOLD, 'center');
+
+      const cw = VIEW_W - 12;
+      const ch = 56;
+      const maxC = Math.max(24, Math.floor((cw - 62) / 6));
+      if (tutorialPage === 0) {
+        // Card 1: Eat & Grow
+        drawPanel(6, 31, cw, ch, PALETTE.DARK_NAVY, PALETTE.ICE_BLUE, PALETTE.BLUE);
+        drawFishEntity('herring', 28, 53, 28, 1, anim);
+        drawFishEntity('sprat', 48, 67, 14, -1, anim);
+        drawPixelText(ctx, L('1. EAT & GROW', '1. SÖÖ & KASVA'), 58, 39, 1, PALETTE.SWE_GOLD);
+        drawPixelText(ctx, L('EAT SMALLER FISH TO GROW', 'SÖÖ VÄIKSEMAID KALU').slice(0, maxC), 58, 54, 1, PALETTE.WHITE);
+        drawPixelText(ctx, L('FILL TOP BAR TO CLEAR STAGE', 'TÄIDA RIBA ETAPI LÄBIMISEKS').slice(0, maxC), 58, 68, 1, PALETTE.ICE_BLUE);
+
+        // Card 2: Dash & Hide
+        drawPanel(6, 93, cw, ch, PALETTE.DARK_NAVY, PALETTE.ICE_BLUE, PALETTE.BLUE);
+        drawFishEntity('mackerel', 34, 121, 30, 1, anim);
+        ctx.fillStyle = PALETTE.ICE_BLUE;
+        ctx.fillRect(14, 117, 3, 3);
+        ctx.fillRect(10, 124, 2, 2);
+        drawPixelText(ctx, L('2. DASH & HIDE', '2. SÖÖSTA & PEITU'), 58, 101, 1, PALETTE.SWE_GOLD);
+        drawPixelText(ctx, L('JOYSTICK + DASH TO BURST', 'JUHTKANG + SÖÖST HÜPPEKS').slice(0, maxC), 58, 116, 1, PALETTE.WHITE);
+        drawPixelText(ctx, L('HIDE IN KELP & WRECKS', 'PEITU VETIKATES & VRAKKIDES').slice(0, maxC), 58, 130, 1, PALETTE.ICE_BLUE);
+      } else {
+        // Card 3: Tail-Bite Predators
+        drawPanel(6, 31, cw, ch, PALETTE.DARK_NAVY, PALETTE.SWE_GOLD, PALETTE.BLUE);
+        drawFishEntity('pike', 32, 59, 34, 1, anim);
+        drawPixelText(ctx, '*', 14, 55, 1, PALETTE.SWE_GOLD);
+        drawPixelText(ctx, L('3. TAIL-BITE FOES', '3. SABAHAMMUSTUS'), 58, 39, 1, PALETTE.SWE_GOLD);
+        drawPixelText(ctx, L('DASH INTO A BIGGER TAIL!', 'SÖÖSTA SUUREMA KALA SABASSE!').slice(0, maxC), 58, 54, 1, PALETTE.WHITE);
+        drawPixelText(ctx, L('STUNS PREDATORS & BOSSES', 'UIMASTAB KISKJAID & BOSSE').slice(0, maxC), 58, 68, 1, PALETTE.ICE_BLUE);
+
+        // Card 4: Pearls & Unlocks
+        drawPanel(6, 93, cw, ch, PALETTE.DARK_NAVY, PALETTE.ICE_BLUE, PALETTE.BLUE);
+        ctx.drawImage(pearlIcon, 20, 115);
+        ctx.drawImage(trophyIcon, 36, 115);
+        drawPixelText(ctx, L('4. PEARLS & UNLOCKS', '4. PÄRLID & AVAMISED'), 58, 101, 1, PALETTE.SWE_GOLD);
+        drawPixelText(ctx, L('SPEND PEARLS IN SHRINE', 'OSTA PÜHAMUS PÜSIVÕIMEID').slice(0, maxC), 58, 116, 1, PALETTE.WHITE);
+        drawPixelText(ctx, L('EAT FISH TO UNLOCK SPECIES', 'SÖÖ KALU UUTE LIIKIDE JAOKS').slice(0, maxC), 58, 130, 1, PALETTE.ICE_BLUE);
+      }
+
+      const botY = VIEW_H - 29;
+      const halfW = Math.floor((VIEW_W - 16) / 2);
+      drawPanel(6, botY, halfW, 24, PALETTE.BLACK, PALETTE.BLUE, PALETTE.BLACK);
+      drawPixelText(ctx, tutorialPage === 0 ? L('SKIP', 'JÄTA VAHELE') : L('< PREV', '< TAGASI'), 6 + halfW / 2, botY + 9, 1, PALETTE.WHITE, 'center');
+      registerBtn(6, botY, halfW, 24, () => {
+        if (tutorialPage === 0) finishTutorial();
+        else { tutorialPage = 0; window.audio.sfxClick(); }
+      });
+
+      drawPanel(10 + halfW, botY, VIEW_W - 16 - halfW, 24, PALETTE.BLUE, PALETTE.WHITE, PALETTE.BLACK);
+      const nextMobLbl = tutorialPage === 0
+        ? L('NEXT >', 'EDASI >')
+        : (tutorialReturn === 'map' ? L('PLAY!', 'MÄNGI!') : L('DONE', 'VALMIS'));
+      drawPixelText(ctx, nextMobLbl, 10 + halfW + (VIEW_W - 16 - halfW) / 2, botY + 9, 1, PALETTE.WHITE, 'center');
+      registerBtn(10 + halfW, botY, VIEW_W - 16 - halfW, 24, () => {
+        if (tutorialPage === 0) { tutorialPage = 1; window.audio.sfxClick(); }
+        else finishTutorial();
+      });
+      return;
+    }
+
+    // Desktop 4-Card Visual Tutorial
+    if (consumeKey('Escape', 'Space', 'Enter')) { finishTutorial(); return; }
+
+    drawPanel(12, 8, 456, 26, PALETTE.BLACK, PALETTE.WHITE, PALETTE.BLUE);
+    drawPixelText(ctx, L('HOW TO PLAY - FISH GAME', 'KUIDAS MÄNGIDA - KALAMÄNG'), VIEW_W / 2, 17, 1, PALETTE.SWE_GOLD, 'center');
+
+    // Card 1: Eat & Grow
+    drawPanel(12, 40, 224, 88, PALETTE.DARK_NAVY, PALETTE.ICE_BLUE, PALETTE.BLUE);
+    drawFishEntity('herring', 42, 60, 28, 1, anim);
+    drawFishEntity('sprat', 66, 63, 14, -1, anim);
+    drawPixelText(ctx, L('1. EAT & GROW', '1. SÖÖ & KASVA'), 84, 56, 1, PALETTE.SWE_GOLD);
+    drawPixelText(ctx, L('EAT SMALLER FISH TO GROW BIGGER', 'SÖÖ VÄIKSEMAID KALU, ET KASVADA'), 124, 84, 1, PALETTE.WHITE, 'center');
+    drawPixelText(ctx, L('FILL TOP BAR TO CLEAR STAGES', 'TÄIDA ÜLARIBA ETAPI LÄBIMISEKS'), 124, 100, 1, PALETTE.ICE_BLUE, 'center');
+    drawPixelText(ctx, L('CONQUER 3 SEAS IN ORDER!', 'ALISTA 3 MERD JÄRJEST!'), 124, 114, 1, PALETTE.SILVER, 'center');
+
+    // Card 2: Dash & Hide
+    drawPanel(244, 40, 224, 88, PALETTE.DARK_NAVY, PALETTE.ICE_BLUE, PALETTE.BLUE);
+    drawFishEntity('mackerel', 284, 60, 30, 1, anim);
+    ctx.fillStyle = PALETTE.ICE_BLUE;
+    ctx.fillRect(260, 57, 3, 3);
+    ctx.fillRect(255, 63, 2, 2);
+    drawPixelText(ctx, L('2. DASH & HIDE', '2. SÖÖSTA & PEITU'), 312, 56, 1, PALETTE.SWE_GOLD);
+    drawPixelText(ctx, L('WASD / ARROWS + SPACE TO DASH', 'WASD / NOOLED + TÜHIK SÖÖSTUKS'), 356, 84, 1, PALETTE.WHITE, 'center');
+    drawPixelText(ctx, L('DASH LEAVES BLINDING BUBBLES', 'SÖÖST JÄTAB PIMESTAVAD MULLID'), 356, 100, 1, PALETTE.ICE_BLUE, 'center');
+    drawPixelText(ctx, L('HIDE IN KELP & SUNKEN WRECKS', 'PEITU VETIKATES & VRAKKIDES'), 356, 114, 1, PALETTE.MOSS_GREEN, 'center');
+
+    // Card 3: Tail-Bite Predators
+    drawPanel(12, 134, 224, 88, PALETTE.DARK_NAVY, PALETTE.SWE_GOLD, PALETTE.BLUE);
+    drawFishEntity('pike', 50, 155, 36, 1, anim);
+    drawPixelText(ctx, '*', 26, 151, 1, PALETTE.SWE_GOLD);
+    drawPixelText(ctx, L('3. TAIL-BITE FOES', '3. SABAHAMMUSTUS'), 84, 151, 1, PALETTE.SWE_GOLD);
+    drawPixelText(ctx, L('DASH INTO A BIGGER FISH TAIL!', 'SÖÖSTA SUUREMA KALA SABASSE!'), 124, 178, 1, PALETTE.WHITE, 'center');
+    drawPixelText(ctx, L('STUNS & HURTS FOES & BOSSES', 'UIMASTAB KISKJAID & BOSSE'), 124, 194, 1, PALETTE.ICE_BLUE, 'center');
+    drawPixelText(ctx, L('OUTGROW BOSSES TO GULP WHOLE!', 'ÜLEKASVANULT NEELA BOSS TERVELT!'), 124, 208, 1, PALETTE.SWE_GOLD, 'center');
+
+    // Card 4: Pearls & Controls
+    drawPanel(244, 134, 224, 88, PALETTE.DARK_NAVY, PALETTE.ICE_BLUE, PALETTE.BLUE);
+    ctx.drawImage(pearlIcon, 264, 151);
+    ctx.drawImage(trophyIcon, 282, 151);
+    drawPixelText(ctx, L('4. PEARLS & UNLOCKS', '4. PÄRLID & AVAMISED'), 302, 151, 1, PALETTE.SWE_GOLD);
+    drawPixelText(ctx, L('PEARLS BUY SHRINE UPGRADES', 'PÄRLID OSTAVAD PÜSIVÕIMEID'), 356, 178, 1, PALETTE.WHITE, 'center');
+    drawPixelText(ctx, L('EAT SPECIES TO UNLOCK NEW FISH', 'SÖÖ KALU UUTE LIIKIDE AVAMISEKS'), 356, 194, 1, PALETTE.ICE_BLUE, 'center');
+    drawPixelText(ctx, L('[TAB] MAP [ESC/P] PAUSE [L] LANG', '[TAB] KAART [ESC/P] PAUS [L] KEEL'), 356, 208, 1, PALETTE.SILVER, 'center');
+
+    const ctaTxt = tutorialReturn === 'map'
+      ? L('[SPACE / ENTER] START SWIMMING!', '[TÜHIK / ENTER] ALUSTA UJUMIST!')
+      : L('[SPACE / ESC] BACK TO MENU', '[TÜHIK / ESC] TAGASI MENÜÜSSE');
+    drawPanel(100, 232, 280, 28, PALETTE.BLUE, PALETTE.SWE_GOLD, PALETTE.BLACK);
+    drawPixelText(ctx, ctaTxt, VIEW_W / 2, 242, 1, PALETTE.WHITE, 'center');
+    registerBtn(100, 232, 280, 28, finishTutorial);
   }
 
   // Reaalajas hüpikteade uue kala, värvipaleti või saavutuse avamisel!
@@ -5968,7 +6448,21 @@
       return;
     }
 
-    // Desktop End Screen
+    // Desktop End Screen (arrow-key navigation across all 3 buttons!)
+    if (consumeKey('ArrowDown', 'KeyS')) {
+      endCursor = endCursor === 0 ? 1 : 0;
+      window.audio.sfxClick();
+    } else if (consumeKey('ArrowUp', 'KeyW')) {
+      endCursor = endCursor === 0 ? 1 : 0;
+      window.audio.sfxClick();
+    } else if (consumeKey('ArrowLeft', 'KeyA')) {
+      endCursor = endCursor === 2 ? 1 : (endCursor === 1 ? 2 : 1);
+      window.audio.sfxClick();
+    } else if (consumeKey('ArrowRight', 'KeyD')) {
+      endCursor = endCursor === 1 ? 2 : (endCursor === 2 ? 1 : 2);
+      window.audio.sfxClick();
+    }
+
     drawPanel(56, 22, 368, 226, PALETTE.ABYSS, PALETTE.WHITE, PALETTE.BLUE);
 
     drawPixelText(ctx, isVictory ? L('VICTORY! RULER OF 3 SEAS!', 'VÕIT! 3 MERE VALITSEJA!') : L('FALLEN IN THE DEEP', 'LANGESID SÜGAVIKUS'), VIEW_W / 2, 36, 2, isVictory ? PALETTE.SWE_GOLD : PALETTE.WHITE, 'center', PALETTE.BLUE);
@@ -5979,28 +6473,47 @@
     drawPixelText(ctx, L(`MAX LENGTH: ${maxPlayerSize} CM`, `SUURIM PIKKUS: ${maxPlayerSize} CM`), VIEW_W / 2, 120, 1, PALETTE.WHITE, 'center');
     drawPixelText(ctx, L(`PEARLS EARNED: +${run.pearlsEarned} (BANK: ${saveData.pearls})`, `TEENITUD PÄRLID: +${run.pearlsEarned} (PANK: ${saveData.pearls})`), VIEW_W / 2, 136, 1, PALETTE.SWE_GOLD, 'center');
 
-    if (isVictory) {
-      drawPanel(82, 162, 316, 24, PALETTE.BLUE, PALETTE.WHITE, PALETTE.BLACK);
-      drawPixelText(ctx, L('[SPACE] CONTINUE TO ENDLESS DEEP+', '[TÜHIK] JÄTKA LÕPUTUSSE SÜGAVIKKU+'), VIEW_W / 2, 171, 1, PALETTE.WHITE, 'center');
-      registerBtn(82, 162, 316, 24, () => { openDraftScreen(); });
-      if (consumeKey('Space', 'Enter')) { openDraftScreen(); return; }
-    } else {
-      drawPanel(82, 162, 316, 24, PALETTE.BLUE, PALETTE.WHITE, PALETTE.BLACK);
-      drawPixelText(ctx, L('[SPACE] VISIT THE PEARL SHRINE', '[TÜHIK] KÜLASTA HÕBEVALGET PÜHAMUT'), VIEW_W / 2, 171, 1, PALETTE.WHITE, 'center');
-      registerBtn(82, 162, 316, 24, () => { state = 'shrine'; window.audio.sfxSelect(); });
-      if (consumeKey('Space', 'Enter')) { state = 'shrine'; window.audio.sfxSelect(); return; }
+    const doPrimaryEnd = () => {
+      endCursor = 0;
+      if (isVictory) openDraftScreen();
+      else { state = 'shrine'; window.audio.sfxSelect(); }
+    };
+    const doRetryEnd = () => {
+      endCursor = 0;
+      window.audio.sfxSelect();
+      startNewRun();
+    };
+    const doMenuEnd = () => {
+      endCursor = 0;
+      state = 'title';
+      window.audio.sfxClick();
+    };
+
+    const pLbl = isVictory
+      ? L('CONTINUE TO ENDLESS DEEP+', 'JÄTKA LÕPUTUSSE SÜGAVIKKU+')
+      : L('VISIT THE PEARL SHRINE', 'KÜLASTA HÕBEVALGET PÜHAMUT');
+    drawPanel(82, 162, 316, 24, endCursor === 0 ? PALETTE.BLUE : PALETTE.DARK_NAVY, endCursor === 0 ? PALETTE.SWE_GOLD : PALETTE.BLUE, PALETTE.BLACK);
+    drawPixelText(ctx, endCursor === 0 ? `> ${pLbl} <` : pLbl, VIEW_W / 2, 171, 1, PALETTE.WHITE, 'center');
+    registerBtn(82, 162, 316, 24, doPrimaryEnd);
+
+    const retryLbl = L('[R] TRY AGAIN', '[R] UUS KATSE');
+    drawPanel(82, 194, 152, 24, endCursor === 1 ? PALETTE.BLUE : PALETTE.BLACK, endCursor === 1 ? PALETTE.SWE_GOLD : PALETTE.BLUE, PALETTE.BLACK);
+    drawPixelText(ctx, endCursor === 1 ? `> ${retryLbl} <` : retryLbl, 158, 203, 1, PALETTE.WHITE, 'center');
+    registerBtn(82, 194, 152, 24, doRetryEnd);
+
+    const menuLbl = L('[ESC] MAIN MENU', '[ESC] PEAMENÜÜ');
+    drawPanel(246, 194, 152, 24, endCursor === 2 ? PALETTE.BLUE : PALETTE.BLACK, endCursor === 2 ? PALETTE.SWE_GOLD : PALETTE.BLUE, PALETTE.BLACK);
+    drawPixelText(ctx, endCursor === 2 ? `> ${menuLbl} <` : menuLbl, 322, 203, 1, PALETTE.WHITE, 'center');
+    registerBtn(246, 194, 152, 24, doMenuEnd);
+
+    if (consumeKey('Space', 'Enter')) {
+      if (endCursor === 0) doPrimaryEnd();
+      else if (endCursor === 1) doRetryEnd();
+      else doMenuEnd();
+      return;
     }
-
-    drawPanel(82, 194, 152, 24, PALETTE.BLACK, PALETTE.BLUE, PALETTE.BLACK);
-    drawPixelText(ctx, L('[R] TRY AGAIN', '[R] UUS KATSE'), 158, 203, 1, PALETTE.WHITE, 'center');
-    registerBtn(82, 194, 152, 24, () => { window.audio.sfxSelect(); startNewRun(); });
-
-    drawPanel(246, 194, 152, 24, PALETTE.BLACK, PALETTE.BLUE, PALETTE.BLACK);
-    drawPixelText(ctx, L('[ESC] MAIN MENU', '[ESC] PEAMENÜÜ'), 322, 203, 1, PALETTE.WHITE, 'center');
-    registerBtn(246, 194, 152, 24, () => { state = 'title'; window.audio.sfxClick(); });
-
-    if (consumeKey('KeyR')) { window.audio.sfxSelect(); startNewRun(); }
-    if (consumeKey('Escape')) { state = 'title'; window.audio.sfxClick(); }
+    if (consumeKey('KeyR')) { doRetryEnd(); return; }
+    if (consumeKey('Escape')) { doMenuEnd(); return; }
   }
 
   syncViewport();
@@ -6026,6 +6539,10 @@
       updateAndRenderCodex();
     } else if (state === 'achievements') {
       updateAndRenderAchievements();
+    } else if (state === 'changelog') {
+      updateAndRenderChangelog();
+    } else if (state === 'tutorial') {
+      updateAndRenderTutorial();
     } else if (state === 'map') {
       updateAndRenderMap();
     } else if (state === 'draft') {
