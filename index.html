@@ -9,7 +9,7 @@
   <meta http-equiv="Pragma" content="no-cache" />
   <meta http-equiv="Expires" content="0" />
   <title>FISH GAME — Pixel Fish Adventure</title>
-  <style>html, body { margin: 0; background: #000; } .consent-hidden { display: none !important; }</style>
+  <style>html, body { margin: 0; background: #000; } .consent-hidden, .tag-hidden { display: none !important; }</style>
   <!-- Google Analytics 4 (Consent Mode v2 — analytics cookies disabled until user accepts) -->
   <script async src="https://www.googletagmanager.com/gtag/js?id=G-RC165PCEQW"></script>
   <script>
@@ -45,7 +45,21 @@
     </div>
   </div>
 
-  <!-- Consent bar controller + Sequential cache-busted asset loader -->
+  <!-- Bilingual Custom Arcade Tag Modal (Global Leaderboard) -->
+  <div id="tag-modal" class="tag-hidden" role="dialog" aria-modal="true" aria-labelledby="tag-title">
+    <div class="tag-dialog">
+      <div id="tag-title">CHOOSE ARCADE TAG</div>
+      <div id="tag-sub">SHOWN ON GLOBAL TOP 10 (3-12 CHARS: A-Z, 0-9, _ -)</div>
+      <input id="tag-input" type="text" maxlength="12" autocomplete="off" spellcheck="false" placeholder="E.G. PIKE99" />
+      <div id="tag-error" aria-live="polite"></div>
+      <div class="tag-actions">
+        <button id="tag-save" class="consent-btn" type="button">SAVE TAG</button>
+        <button id="tag-cancel" class="consent-btn" type="button">SKIP</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Consent bar + Tag modal controller + Sequential cache-busted asset loader -->
   <script>
     (function () {
       var CONSENT_KEY = 'kalamang_ga_consent_v1';
@@ -132,11 +146,106 @@
         }
       }
 
+      // Custom Arcade Tag Modal Controller
+      var tagModal = document.getElementById('tag-modal');
+      var tagTitle = document.getElementById('tag-title');
+      var tagSub = document.getElementById('tag-sub');
+      var tagInput = document.getElementById('tag-input');
+      var tagError = document.getElementById('tag-error');
+      var tagSaveBtn = document.getElementById('tag-save');
+      var tagCancelBtn = document.getElementById('tag-cancel');
+      var activeTagResolver = null;
+
+      function closeTagModal(value) {
+        if (tagModal) tagModal.classList.add('tag-hidden');
+        window.__tagModalOpen = false;
+        var res = activeTagResolver;
+        activeTagResolver = null;
+        if (res) res(value);
+      }
+
+      if (tagModal) {
+        var stopAll = function (e) { e.stopPropagation(); };
+        ['mousedown', 'mouseup', 'click', 'pointerdown', 'touchstart', 'touchend', 'keydown', 'keyup'].forEach(function (ev) {
+          tagModal.addEventListener(ev, stopAll);
+        });
+        if (tagInput) {
+          tagInput.addEventListener('input', function () {
+            tagInput.value = tagInput.value.toUpperCase().replace(/[^A-Z0-9_-]/g, '').slice(0, 12);
+            if (tagError) tagError.textContent = '';
+          });
+          tagInput.addEventListener('keydown', function (e) {
+            e.stopPropagation();
+            if (e.key === 'Enter') {
+              e.preventDefault();
+              if (tagSaveBtn) tagSaveBtn.click();
+            } else if (e.key === 'Escape') {
+              e.preventDefault();
+              closeTagModal(null);
+            }
+          });
+        }
+        if (tagSaveBtn) {
+          tagSaveBtn.addEventListener('click', function () {
+            var val = tagInput ? tagInput.value.trim().toUpperCase() : '';
+            if (!/^[A-Z0-9_-]{3,12}$/.test(val)) {
+              var et = document.documentElement && document.documentElement.lang === 'et';
+              if (tagError) {
+                tagError.textContent = et
+                  ? 'KASUTA 3-12 TÄHTE/NUMBRIT (A-Z, 0-9, _ -)'
+                  : 'USE 3-12 CHARS (A-Z, 0-9, _ -)';
+              }
+              return;
+            }
+            closeTagModal(val);
+          });
+        }
+        if (tagCancelBtn) {
+          tagCancelBtn.addEventListener('click', function () {
+            closeTagModal(null);
+          });
+        }
+      }
+
+      window.openTagModal = function (opts) {
+        opts = opts || {};
+        if (!tagModal || !tagInput) return Promise.resolve(null);
+        var et = (opts.lang || (document.documentElement && document.documentElement.lang)) === 'et';
+        if (tagTitle) {
+          tagTitle.textContent = opts.isFirstTime
+            ? (et ? 'VALI EDETABELI NIMI' : 'CHOOSE ARCADE TAG')
+            : (et ? 'MUUDA EDETABELI NIME' : 'EDIT ARCADE TAG');
+        }
+        if (tagSub) {
+          tagSub.textContent = et
+            ? 'NÄHTAV TOP 10 EDETABELIS (3-12 MÄRKI: A-Z, 0-9, _ -)'
+            : 'SHOWN ON GLOBAL TOP 10 (3-12 CHARS: A-Z, 0-9, _ -)';
+        }
+        if (tagSaveBtn) tagSaveBtn.textContent = et ? 'SALVESTA' : 'SAVE TAG';
+        if (tagCancelBtn) tagCancelBtn.textContent = opts.isFirstTime ? (et ? 'JÄTA VAHELE' : 'SKIP') : (et ? 'TÜHISTA' : 'CANCEL');
+        tagInput.placeholder = et ? 'NT. HAUG99' : 'E.G. PIKE99';
+        tagInput.value = (opts.currentTag || '').toUpperCase().replace(/[^A-Z0-9_-]/g, '').slice(0, 12);
+        if (tagError) tagError.textContent = '';
+
+        window.__tagModalOpen = true;
+        tagModal.classList.remove('tag-hidden');
+        setTimeout(function () { try { tagInput.focus(); tagInput.select(); } catch (_) {} }, 30);
+
+        return new Promise(function (resolve) {
+          activeTagResolver = resolve;
+        });
+      };
+
       var bust = '?t=' + Date.now();
       var css = document.createElement('link');
       css.rel = 'stylesheet';
       css.href = 'style.css' + bust;
       document.head.appendChild(css);
+
+      var cloud = document.createElement('script');
+      cloud.type = 'module';
+      cloud.src = 'cloud.js' + bust;
+      document.head.appendChild(cloud);
 
       var scripts = ['audio.js', 'sprites.js', 'game.js'];
       function loadNext(i) {

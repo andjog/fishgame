@@ -190,3 +190,88 @@ html, body {
     padding: 6px 8px;
   }
 }
+
+/* Custom Arcade Tag Modal (Global Leaderboard) */
+.tag-hidden {
+  display: none !important;
+}
+
+#tag-modal {
+  position: fixed;
+  inset: 0;
+  z-index: 10000;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(0, 8, 18, 0.82);
+  padding: 16px;
+  touch-action: manipulation;
+}
+
+.tag-dialog {
+  width: min(92vw, 340px);
+  background: #050B14;
+  border: 2px solid var(--ocean-blue);
+  box-shadow:
+    0 0 0 2px var(--ocean-white),
+    0 10px 28px rgba(0, 0, 0, 0.85);
+  padding: 14px 16px;
+  color: var(--ocean-white);
+  font-family: "Courier New", Courier, monospace;
+  text-align: center;
+}
+
+#tag-title {
+  font-size: 15px;
+  font-weight: 700;
+  color: #FFD859;
+  letter-spacing: 1px;
+  margin-bottom: 6px;
+}
+
+#tag-sub {
+  font-size: 11px;
+  color: #BEE4FF;
+  line-height: 1.35;
+  margin-bottom: 10px;
+}
+
+#tag-input {
+  width: 100%;
+  padding: 8px 10px;
+  background: #001B36;
+  border: 2px solid #7CC8FF;
+  color: #FFFFFF;
+  font-family: "Courier New", Courier, monospace;
+  font-size: 16px;
+  font-weight: 700;
+  letter-spacing: 2px;
+  text-align: center;
+  text-transform: uppercase;
+  outline: none;
+  user-select: text;
+  -webkit-user-select: text;
+  touch-action: manipulation;
+}
+
+#tag-input:focus {
+  border-color: #FFD859;
+}
+
+#tag-error {
+  min-height: 16px;
+  margin-top: 6px;
+  font-size: 11px;
+  color: #FF7878;
+}
+
+.tag-actions {
+  display: flex;
+  gap: 8px;
+  margin-top: 8px;
+}
+
+.tag-actions .consent-btn {
+  flex: 1;
+  padding: 7px 10px;
+}

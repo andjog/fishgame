@@ -1420,7 +1420,9 @@
       achievements: {},
       tutorialSeen: false,
       selectedFish: 'herring',
-      selectedPalette: 'natural'
+      selectedPalette: 'natural',
+      playerTag: null,
+      updatedAt: 0
     };
     PERM_UPGRADES.forEach(u => { fallback.upgrades[u.id] = 0; });
     try {
@@ -1552,10 +1554,155 @@
     checkAchievements();
   }
 
-  function writeSave() {
+  function writeSave(flushCloud = false) {
+    saveData.updatedAt = Date.now();
     try {
       localStorage.setItem(SAVE_KEY, JSON.stringify(saveData));
     } catch (_) {}
+    const cloud = typeof window !== 'undefined' ? window.__fishCloud : null;
+    if (cloud && cloud.isSignedIn()) {
+      if (flushCloud) cloud.flushSave(saveData);
+      else cloud.scheduleSave(saveData);
+    }
+  }
+
+  function applyMergedCloudSave(merged) {
+    if (!merged || typeof merged !== 'object') return;
+    saveData = {
+      ...saveData,
+      ...merged,
+      upgrades: { ...(saveData.upgrades || {}), ...(merged.upgrades || {}) },
+      discovered: { ...(saveData.discovered || {}), ...(merged.discovered || {}) },
+      seenBosses: { ...(saveData.seenBosses || {}), ...(merged.seenBosses || {}) },
+      bossesDefeated: { ...(saveData.bossesDefeated || {}), ...(merged.bossesDefeated || {}) },
+      unlockedFish: { ...(saveData.unlockedFish || {}), ...(merged.unlockedFish || {}) },
+      unlockedPalettes: { ...(saveData.unlockedPalettes || {}), ...(merged.unlockedPalettes || {}) },
+      eatenBySpecies: { ...(saveData.eatenBySpecies || {}), ...(merged.eatenBySpecies || {}) },
+      achievements: { ...(saveData.achievements || {}), ...(merged.achievements || {}) }
+    };
+    if (saveData.lang === 'en' || saveData.lang === 'et') {
+      currentLang = saveData.lang;
+      applyDocumentLang();
+    }
+    const fIdx = PLAYABLE_SPECIES.findIndex(s => s.id === saveData.selectedFish && isFishUnlocked(s.id));
+    if (fIdx >= 0) selectedFishIdx = fIdx;
+    const pIdx = FISH_PALETTES.findIndex(p => p.id === saveData.selectedPalette && isPaletteUnlocked(p.id));
+    if (pIdx >= 0) selectedPaletteIdx = pIdx;
+    try {
+      localStorage.setItem(SAVE_KEY, JSON.stringify(saveData));
+    } catch (_) {}
+  }
+
+  let cloudBound = false;
+  function ensureCloudBound() {
+    if (cloudBound) return true;
+    const cloud = typeof window !== 'undefined' ? window.__fishCloud : null;
+    if (!cloud) return false;
+    cloudBound = true;
+    cloud.bindSaveHooks(() => saveData, applyMergedCloudSave);
+    return true;
+  }
+
+  function promptForCustomTag(opts = {}) {
+    if (typeof window !== 'undefined' && typeof window.openTagModal === 'function') {
+      return window.openTagModal({ ...opts, lang: currentLang });
+    }
+    return Promise.resolve(null);
+  }
+
+  function openLeaderboardScreen() {
+    ensureCloudBound();
+    lbPage = 0;
+    lbCursor = 0;
+    state = 'leaderboard';
+    const cloud = typeof window !== 'undefined' ? window.__fishCloud : null;
+    if (cloud) cloud.fetchLeaderboard(false);
+    window.audio.sfxSelect();
+  }
+
+  function triggerCloudSignIn() {
+    ensureCloudBound();
+    const cloud = typeof window !== 'undefined' ? window.__fishCloud : null;
+    if (!cloud) {
+      pushToast({
+        kind: 'ach',
+        title: L('CLOUD UNAVAILABLE', 'PILV POLE SAADAVAL'),
+        sub: L('CHECK CONNECTION', 'KONTROLLI ÜHENDUST'),
+        color: PALETTE.ICE_BLUE
+      });
+      return;
+    }
+    window.audio.sfxSelect();
+    cloud.signIn().then(res => {
+      if (res && res.ok) {
+        pushToast({
+          kind: 'ach',
+          title: L('CLOUD CONNECTED!', 'PILV ÜHENDATUD!'),
+          sub: L('SAVES SYNCED TO ACCOUNT', 'SALVESTUSED SÜNKROONITUD'),
+          color: PALETTE.SWE_GOLD
+        });
+      }
+    });
+  }
+
+  function editPlayerTag() {
+    ensureCloudBound();
+    const cloud = typeof window !== 'undefined' ? window.__fishCloud : null;
+    promptForCustomTag({ isFirstTime: !saveData.playerTag, currentTag: saveData.playerTag || '' }).then(tag => {
+      if (!tag) return;
+      if (cloud) {
+        cloud.updateLeaderboardTag(tag).then(res => {
+          if (res && res.ok) {
+            pushToast({
+              kind: 'ach',
+              title: L('TAG SAVED!', 'NIMI SALVESTATUD!'),
+              sub: res.name,
+              color: PALETTE.SWE_GOLD
+            });
+            if (state === 'leaderboard') cloud.fetchLeaderboard(true);
+          }
+        });
+      } else {
+        saveData.playerTag = tag;
+        writeSave(true);
+      }
+    });
+  }
+
+  function submitVerifiedRun(isVictory) {
+    ensureCloudBound();
+    writeSave(true);
+    const cloud = typeof window !== 'undefined' ? window.__fishCloud : null;
+    if (!cloud || !cloud.isSignedIn()) return;
+    const p0 = players[0];
+    const maxSize = Math.max(run.maxSize || 0, p0 ? p0.size : 0);
+    const summary = {
+      maxSize: Math.round(maxSize * 10) / 10,
+      fishEaten: run.fishEaten || 0,
+      level: (run.levelIndex || 0) + 1,
+      stage: (run.stageIndex || 0) + 1,
+      stagesCleared: run.stagesCleared || 0,
+      loopCount: run.loopCount || 0,
+      victory: Boolean(isVictory)
+    };
+    cloud.finishRunSession(summary, promptForCustomTag).then(res => {
+      if (res && res.ok && res.isNewRecord) {
+        window.audio.sfxUnlock();
+        pushToast({
+          kind: 'ach',
+          title: L('NEW TOP 10 RECORD!', 'UUS EDETABELI REKORD!'),
+          sub: `${res.name} - ${res.bestMass} CM`,
+          color: PALETTE.SWE_GOLD
+        });
+      }
+    });
+  }
+
+  if (typeof window !== 'undefined') {
+    window.addEventListener('pagehide', () => {
+      const cloud = window.__fishCloud;
+      if (cloud && cloud.isSignedIn()) cloud.flushSave(saveData);
+    });
   }
 
   let savedRunSummary = loadActiveRunSummary();
@@ -1618,6 +1765,7 @@
       v: 1,
       state: saveState,
       run: { ...run, endTransition: null, bannerTimer: 0 },
+      cloudRunToken: (typeof window !== 'undefined' && window.__fishCloud && window.__fishCloud.getRunTokenForPause()) || null,
       cam: { x: cam.x, y: cam.y, shake: 0 },
       draftChoiceIds: saveDraftIds,
       players: players.map(p => ({
@@ -1671,6 +1819,10 @@
       }
 
       run = { ...snap.run, endTransition: null, bannerTimer: 0 };
+      ensureCloudBound();
+      if (typeof window !== 'undefined' && window.__fishCloud && snap.cloudRunToken) {
+        window.__fishCloud.restoreRunTokenFromPause(snap.cloudRunToken);
+      }
       players = snap.players.map(pl => {
         const sp = PLAYABLE_SPECIES.find(s => s.id === pl.speciesId) || PLAYABLE_SPECIES[0];
         const sk = FISH_PALETTES.find(pal => pal.id === pl.skinId) || FISH_PALETTES[0];
@@ -1854,6 +2006,7 @@
   }
 
   window.addEventListener('keydown', (e) => {
+    if (window.__tagModalOpen) return;
     window.audio.init();
     if (window.innerWidth > 900) {
       isTouchDevice = false;
@@ -1876,6 +2029,7 @@
   });
 
   window.addEventListener('keyup', (e) => {
+    if (window.__tagModalOpen) return;
     keys[e.code] = false;
   });
 
@@ -1886,6 +2040,7 @@
   });
 
   canvas.addEventListener('mousedown', (e) => {
+    if (window.__tagModalOpen) return;
     window.audio.init();
     const pt = clientToView(e.clientX, e.clientY);
     mouse.x = pt.x;
@@ -1900,6 +2055,7 @@
 
   // Mobile Single-Player Multi-Touch Controls (Floating Left Thumbstick + Right Dash + Menu Tap)
   canvas.addEventListener('touchstart', (e) => {
+    if (window.__tagModalOpen) return;
     e.preventDefault();
     isTouchDevice = true;
     syncViewport();
@@ -2042,6 +2198,8 @@
   let codexCursor = 2; // 0: Back, 1: Prev, 2: Next
   let achCursor = 1;   // 0: Back, 1: Switch Page
   let patchCursor = 1; // 0: Back, 1: Older, 2: Newer
+  let lbPage = 0;      // Mobile Top 10 page (0: 1-5, 1: 6-10)
+  let lbCursor = 0;    // Desktop Leaderboard button cursor
   let mapFocus = 0;    // 0: Route nodes, 1: Bottom buttons
   let mapBtn = 1;      // 0: Switch/Abort, 1: Dive
   let endCursor = 0;   // 0: Primary top button, 1: Try Again, 2: Main Menu
@@ -2399,6 +2557,8 @@
       waveProgress: 0,
       pearlsEarned: 0,
       fishEaten: 0,
+      stagesCleared: 0,
+      maxSize: 0,
       bossSpawned: false,
       bossDefeated: false,
       endTransition: null,
@@ -2411,6 +2571,14 @@
     writeSave();
 
     const baseSize = 12.0 * (1 + getUpgradeLevel('startSize') * 0.07);
+    run.maxSize = baseSize;
+    ensureCloudBound();
+    if (typeof window !== 'undefined' && window.__fishCloud && window.__fishCloud.isSignedIn()) {
+      window.__fishCloud.beginRunSession({
+        fishId: spec.id,
+        startSizeUpgrade: getUpgradeLevel('startSize')
+      });
+    }
     const baseHearts = 3 + getUpgradeLevel('maxHearts');
     const maxHp = baseHearts + spec.hpBonus;
 
@@ -2896,6 +3064,7 @@
         run.endTransition = null;
         if (finishedKind === 'gameover') {
           clearActiveRun();
+          submitVerifiedRun(false);
           state = 'gameover';
           window.audio.setMode('menu');
         } else if (finishedKind === 'levelclear') {
@@ -2904,6 +3073,7 @@
           window.audio.setMode('menu');
         } else if (finishedKind === 'victory') {
           clearActiveRun();
+          submitVerifiedRun(true);
           state = 'victory';
           window.audio.setMode('menu');
         } else {
@@ -3722,6 +3892,9 @@
             p.size = Math.min(155, p.size + sizeGain);
             const newTier = Math.floor(p.size / 12);
 
+            if (p.size > (run.maxSize || 0)) {
+              run.maxSize = p.size;
+            }
             if (p.size > (saveData.bestMass || 0)) {
               saveData.bestMass = Math.round(p.size * 10) / 10;
             }
@@ -3797,6 +3970,7 @@
                 run.waveProgress += wf.species.xp;
                 run.fishEaten++;
                 p.size = Math.min(155, p.size + (wf.isBoss ? 4.0 : 1.3));
+                if (p.size > (run.maxSize || 0)) run.maxSize = p.size;
                 if (p.size > (saveData.bestMass || 0)) saveData.bestMass = Math.round(p.size * 10) / 10;
                 rollAndDropPearls(wf.x, wf.y, wf.species);
                 spawnParticles(wf.x, wf.y, 26, [PALETTE.WHITE, PALETTE.SWE_GOLD, PALETTE.CRIMSON], 110);
@@ -3936,6 +4110,10 @@
     const quota = zone.quota * (1 + run.loopCount * 0.50);
     const waveDone = zone.isBossWave ? run.bossDefeated : (run.waveProgress >= quota);
     if (!run.endTransition && waveDone) {
+      run.stagesCleared = (run.stagesCleared || 0) + 1;
+      if (players[0] && players[0].size > (run.maxSize || 0)) {
+        run.maxSize = players[0].size;
+      }
       writeSave();
       run.bannerTimer = 0;
       showMapOverlay = false;
@@ -5234,25 +5412,31 @@
         });
       }
 
+      const cloud = typeof window !== 'undefined' ? window.__fishCloud : null;
+      const cloudOn = !!(cloud && cloud.isSignedIn());
       const mobItems = [
         { label: canResume ? L('NEW GAME', 'UUS MÄNG') : L('PLAY', 'MÄNGI'), action: () => { state = 'lobby'; window.audio.sfxSelect(); } },
         { label: L('SHRINE', 'PÜHAMU'), action: () => { shrinePage = 0; state = 'shrine'; window.audio.sfxSelect(); } },
         { label: L('CODEX', 'KALAD'), action: () => { codexPage = 0; state = 'codex'; window.audio.sfxSelect(); } },
-        { label: L(`ACHIEV. ${achDone}/${ACHIEVEMENTS.length}`, `SAAVUT. ${achDone}/${ACHIEVEMENTS.length}`), action: () => { achPage = 0; state = 'achievements'; window.audio.sfxSelect(); } }
+        { label: L(`ACH ${achDone}/${ACHIEVEMENTS.length}`, `SAAV ${achDone}/${ACHIEVEMENTS.length}`), gold: true, action: () => { achPage = 0; state = 'achievements'; window.audio.sfxSelect(); } },
+        { label: 'TOP 10', gold: true, action: openLeaderboardScreen },
+        { label: cloudOn ? L('CLOUD OK', 'PILV OK') : L('CLOUD', 'PILV'), gold: cloudOn, action: () => { if (cloudOn) openLeaderboardScreen(); else triggerCloudSignIn(); } }
       ];
 
       const areaY = canResume ? 86 : 56;
-      const colW = Math.floor((VIEW_W - 22) / 2);
+      const cols = 3;
+      const colGap = 5;
+      const colW = Math.floor((VIEW_W - 16 - colGap * (cols - 1)) / cols);
       const rowH = canResume ? 30 : 42;
       const rowGap = canResume ? 4 : 6;
       mobItems.forEach((it, idx) => {
-        const col = idx % 2;
-        const row = Math.floor(idx / 2);
-        const bx = 8 + col * (colW + 6);
+        const col = idx % cols;
+        const row = Math.floor(idx / cols);
+        const bx = 8 + col * (colW + colGap);
         const by = areaY + row * (rowH + rowGap);
         const isPrimary = !canResume && idx === 0;
         drawPanel(bx, by, colW, rowH, isPrimary ? PALETTE.BLUE : PALETTE.ABYSS, isPrimary ? PALETTE.WHITE : PALETTE.BLUE, PALETTE.DARK_NAVY);
-        drawPixelText(ctx, it.label, bx + colW / 2, by + Math.round((rowH - 7) / 2), 1, idx === 3 ? PALETTE.SWE_GOLD : PALETTE.WHITE, 'center');
+        drawPixelText(ctx, it.label, bx + colW / 2, by + Math.round((rowH - 7) / 2), 1, it.gold ? PALETTE.SWE_GOLD : PALETTE.WHITE, 'center');
         registerBtn(bx, by, colW, rowH, it.action);
       });
 
@@ -5309,21 +5493,32 @@
     const langIdx = items.length + 1;
     const logIdx = items.length + 2;
     const helpIdx = items.length + 3;
-    const totalTitleBtns = items.length + 4;
+    const topIdx = items.length + 4;
+    const cloudIdx = items.length + 5;
+    const totalTitleBtns = items.length + 6;
     if (titleCursor >= totalTitleBtns) titleCursor = 0;
+
+    const cloud = typeof window !== 'undefined' ? window.__fishCloud : null;
+    const cloudOn = !!(cloud && cloud.isSignedIn());
+    const cloudSt = cloud ? cloud.getStatus() : 'signed_out';
 
     if (consumeKey('KeyV')) { patchPage = 0; patchCursor = 1; state = 'changelog'; window.audio.sfxSelect(); return; }
     if (consumeKey('KeyH')) { tutorialPage = 0; tutorialReturn = 'title'; state = 'tutorial'; window.audio.sfxSelect(); return; }
+    if (consumeKey('KeyT')) { openLeaderboardScreen(); return; }
     if (consumeKey('ArrowUp', 'KeyW')) {
       if (titleCursor === soundIdx || titleCursor === langIdx) titleCursor = items.length - 1;
       else if (titleCursor === helpIdx) titleCursor = logIdx;
       else if (titleCursor === logIdx) titleCursor = langIdx;
+      else if (titleCursor === cloudIdx) titleCursor = topIdx;
+      else if (titleCursor === topIdx) titleCursor = soundIdx;
       else if (titleCursor === 0) titleCursor = helpIdx;
       else titleCursor--;
       window.audio.sfxClick();
     } else if (consumeKey('ArrowDown', 'KeyS')) {
       if (titleCursor === logIdx) titleCursor = helpIdx;
       else if (titleCursor === helpIdx) titleCursor = 0;
+      else if (titleCursor === topIdx) titleCursor = cloudIdx;
+      else if (titleCursor === cloudIdx) titleCursor = 0;
       else if (titleCursor === soundIdx || titleCursor === langIdx) titleCursor = 0;
       else if (titleCursor === items.length - 1) titleCursor = soundIdx;
       else titleCursor++;
@@ -5331,14 +5526,16 @@
     } else if (consumeKey('ArrowRight', 'KeyD')) {
       if (titleCursor === soundIdx) titleCursor = langIdx;
       else if (titleCursor === langIdx) titleCursor = soundIdx;
+      else if (titleCursor === topIdx || titleCursor === cloudIdx) titleCursor = 0;
       else if (titleCursor < items.length) titleCursor = logIdx;
-      else titleCursor = 0;
+      else titleCursor = topIdx;
       window.audio.sfxClick();
     } else if (consumeKey('ArrowLeft', 'KeyA')) {
       if (titleCursor === langIdx) titleCursor = soundIdx;
       else if (titleCursor === soundIdx) titleCursor = langIdx;
       else if (titleCursor === logIdx || titleCursor === helpIdx) titleCursor = 0;
-      else titleCursor = soundIdx;
+      else if (titleCursor < items.length) titleCursor = topIdx;
+      else titleCursor = logIdx;
       window.audio.sfxClick();
     }
     if (consumeKey('Enter', 'Space')) {
@@ -5347,11 +5544,31 @@
       else if (titleCursor === langIdx) { toggleLang(); }
       else if (titleCursor === logIdx) { patchPage = 0; patchCursor = 1; state = 'changelog'; window.audio.sfxSelect(); return; }
       else if (titleCursor === helpIdx) { tutorialPage = 0; tutorialReturn = 'title'; state = 'tutorial'; window.audio.sfxSelect(); return; }
+      else if (titleCursor === topIdx) { openLeaderboardScreen(); return; }
+      else if (titleCursor === cloudIdx) { if (cloudOn) openLeaderboardScreen(); else triggerCloudSignIn(); return; }
     }
 
     drawPanel(48, 12, 384, 70, PALETTE.BLACK, PALETTE.WHITE, PALETTE.BLUE);
     drawFishEntity('herring', 82, 36, 36, 1, Math.floor(animClock * 5) % 2);
     drawFishEntity('tuna', 398, 36, 38, -1, Math.floor(animClock * 5 + 1) % 2);
+
+    // Clickable Global Top 10 button (top-left, symmetric mirror of top-right)
+    const topSel = titleCursor === topIdx;
+    drawPanel(4, 12, 40, 30, topSel ? PALETTE.BLUE : PALETTE.DARK_NAVY, topSel ? PALETTE.WHITE : PALETTE.SWE_GOLD, PALETTE.BLACK);
+    drawPixelText(ctx, 'TOP10', 24, 17, 1, PALETTE.SWE_GOLD, 'center');
+    drawPixelText(ctx, L('RANK', 'EDET'), 24, 29, 1, PALETTE.WHITE, 'center');
+    registerBtn(4, 12, 40, 30, openLeaderboardScreen);
+
+    // Clickable Cloud Save / Sign-In button (below TOP10)
+    const cloudSel = titleCursor === cloudIdx;
+    const cloudSub = cloudSt === 'syncing' ? 'SYNC' : (cloudOn ? 'OK' : L('LOGIN', 'LOGI'));
+    drawPanel(4, 48, 40, 30, cloudSel ? PALETTE.BLUE : PALETTE.DARK_NAVY, cloudSel ? PALETTE.WHITE : (cloudOn ? PALETTE.SWE_GOLD : PALETTE.ICE_BLUE), PALETTE.BLACK);
+    drawPixelText(ctx, L('CLOUD', 'PILV'), 24, 53, 1, cloudOn ? PALETTE.SWE_GOLD : PALETTE.ICE_BLUE, 'center');
+    drawPixelText(ctx, cloudSub, 24, 65, 1, PALETTE.WHITE, 'center');
+    registerBtn(4, 48, 40, 30, () => {
+      if (cloudOn) openLeaderboardScreen();
+      else triggerCloudSignIn();
+    });
 
     // Clickable Version Tag & Patch Notes button (top-right)
     const logSel = titleCursor === logIdx;
@@ -6083,6 +6300,217 @@
     registerBtn(150, 232, 318, 28, () => { achCursor = 1; achPage = (achPage + 1) % totalPages; window.audio.sfxClick(); });
   }
 
+  // Global Top 10 Leaderboard & Cloud Save Account Screen (bilingual EN/ET)
+  function updateAndRenderLeaderboard() {
+    uiButtons = [];
+    ctx.fillStyle = PALETTE.ABYSS;
+    ctx.fillRect(0, 0, VIEW_W, VIEW_H);
+
+    ensureCloudBound();
+    const cloud = typeof window !== 'undefined' ? window.__fishCloud : null;
+    const signedIn = !!(cloud && cloud.isSignedIn());
+    const uid = cloud ? cloud.getUid() : null;
+    const cStatus = cloud ? cloud.getStatus() : 'signed_out';
+    const lb = cloud ? cloud.getLeaderboardCache() : { rows: [], loading: false, error: 'offline' };
+    const rows = lb.rows || [];
+
+    const fishShortName = (fishId) => {
+      const sp = PLAYABLE_SPECIES.find(s => s.id === fishId);
+      return sp ? fishName(sp).slice(0, 9) : String(fishId || '').toUpperCase().slice(0, 9);
+    };
+
+    const doSignOut = () => {
+      if (cloud) {
+        cloud.signOut().then(() => {
+          pushToast({
+            kind: 'ach',
+            title: L('SIGNED OUT', 'VÄLJA LOGITUD'),
+            sub: L('LOCAL SAVE KEPT SAFE', 'KOHALIK SALVESTUS ALLES'),
+            color: PALETTE.ICE_BLUE
+          });
+        });
+      }
+      window.audio.sfxClick();
+    };
+
+    const doRefresh = () => {
+      if (cloud) cloud.fetchLeaderboard(true);
+      window.audio.sfxClick();
+    };
+
+    if (isMobileUI) {
+      drawPanel(6, 4, VIEW_W - 12, 20, PALETTE.BLACK, PALETTE.WHITE, PALETTE.BLUE);
+      drawPixelText(ctx, L('GLOBAL TOP 10 & CLOUD', 'TOP 10 EDETABEL & PILV'), VIEW_W / 2, 11, 1, PALETTE.SWE_GOLD, 'center');
+
+      // Account status strip
+      drawPanel(6, 26, VIEW_W - 12, 22, PALETTE.DARK_NAVY, signedIn ? PALETTE.SWE_GOLD : PALETTE.BLUE, PALETTE.BLACK);
+      if (signedIn) {
+        const tagTxt = saveData.playerTag || L('NO TAG', 'NIMI PUUDUB');
+        drawPixelText(ctx, `TAG:${tagTxt}`, 12, 34, 1, PALETTE.SWE_GOLD);
+        const tagBtnW = 54;
+        const outBtnW = 56;
+        const outX = VIEW_W - 10 - outBtnW;
+        const tagX = outX - 4 - tagBtnW;
+        drawPanel(tagX, 29, tagBtnW, 16, PALETTE.BLUE, PALETTE.WHITE, PALETTE.BLACK);
+        drawPixelText(ctx, L('TAG', 'NIMI'), tagX + tagBtnW / 2, 34, 1, PALETTE.WHITE, 'center');
+        registerBtn(tagX, 29, tagBtnW, 16, editPlayerTag);
+
+        drawPanel(outX, 29, outBtnW, 16, PALETTE.ABYSS, PALETTE.ICE_BLUE, PALETTE.BLACK);
+        drawPixelText(ctx, L('LOGOUT', 'VÄLJA'), outX + outBtnW / 2, 34, 1, PALETTE.ICE_BLUE, 'center');
+        registerBtn(outX, 29, outBtnW, 16, doSignOut);
+      } else {
+        drawPixelText(ctx, L('SIGN IN TO SYNC & RANK', 'LOGI SISSE EDETABELIKS'), 12, 34, 1, PALETTE.ICE_BLUE);
+        const inW = 64;
+        const inX = VIEW_W - 10 - inW;
+        drawPanel(inX, 29, inW, 16, PALETTE.BLUE, PALETTE.SWE_GOLD, PALETTE.BLACK);
+        drawPixelText(ctx, L('SIGN IN', 'LOGI'), inX + inW / 2, 34, 1, PALETTE.WHITE, 'center');
+        registerBtn(inX, 29, inW, 16, triggerCloudSignIn);
+      }
+
+      // Top 10 List (5 per page on mobile)
+      const boxY = 51;
+      const boxH = VIEW_H - 82;
+      drawPanel(6, boxY, VIEW_W - 12, boxH, PALETTE.ABYSS, PALETTE.ICE_BLUE, PALETTE.BLUE);
+
+      if (lb.loading && rows.length === 0) {
+        drawPixelText(ctx, L('LOADING TOP 10...', 'LAEN EDETABELIT...'), VIEW_W / 2, boxY + Math.floor(boxH / 2) - 4, 1, PALETTE.ICE_BLUE, 'center');
+      } else if (rows.length === 0) {
+        drawPixelText(ctx, L('NO SCORES YET!', 'REKORDEID VEEL POLE!'), VIEW_W / 2, boxY + Math.floor(boxH / 2) - 10, 1, PALETTE.SWE_GOLD, 'center');
+        drawPixelText(ctx, L('SIGN IN & FINISH A RUN!', 'LOGI SISSE JA MÄNGI!'), VIEW_W / 2, boxY + Math.floor(boxH / 2) + 4, 1, PALETTE.ICE_BLUE, 'center');
+      } else {
+        const start = lbPage * 5;
+        const slice = rows.slice(start, start + 5);
+        const rowStep = Math.max(17, Math.floor((boxH - 12) / 5));
+        slice.forEach((r, idx) => {
+          const rank = start + idx + 1;
+          const ry = boxY + 8 + idx * rowStep;
+          const isMe = uid && r.uid === uid;
+          const col = isMe ? PALETTE.SWE_GOLD : (rank === 1 ? PALETTE.SWE_GOLD : (idx % 2 === 0 ? PALETTE.WHITE : PALETTE.ICE_BLUE));
+          drawPixelText(ctx, `#${rank}`, 12, ry, 1, col);
+          drawPixelText(ctx, r.name.slice(0, 10), 34, ry, 1, col);
+          drawPixelText(ctx, `${r.bestMass.toFixed(1)}CM`, VIEW_W - 68, ry, 1, col, 'right');
+          drawPixelText(ctx, `L${r.level}`, VIEW_W - 14, ry, 1, PALETTE.ICE_BLUE, 'right');
+        });
+      }
+
+      const botY = VIEW_H - 27;
+      const bW = Math.floor((VIEW_W - 20) / 3);
+      drawPanel(6, botY, bW, 23, PALETTE.BLACK, PALETTE.BLUE, PALETTE.BLACK);
+      drawPixelText(ctx, L('BACK', 'TAGASI'), 6 + bW / 2, botY + 8, 1, PALETTE.WHITE, 'center');
+      registerBtn(6, botY, bW, 23, () => { state = 'title'; window.audio.sfxClick(); });
+
+      drawPanel(10 + bW, botY, bW, 23, PALETTE.DARK_NAVY, PALETTE.ICE_BLUE, PALETTE.BLACK);
+      drawPixelText(ctx, lbPage === 0 ? '6-10 >' : '< 1-5', 10 + bW + bW / 2, botY + 8, 1, PALETTE.WHITE, 'center');
+      registerBtn(10 + bW, botY, bW, 23, () => { lbPage = lbPage === 0 ? 1 : 0; window.audio.sfxClick(); });
+
+      const rX = 14 + bW * 2;
+      const rW = VIEW_W - 6 - rX;
+      drawPanel(rX, botY, rW, 23, PALETTE.BLUE, PALETTE.WHITE, PALETTE.BLACK);
+      drawPixelText(ctx, L('REFRESH', 'UUENDA'), rX + rW / 2, botY + 8, 1, PALETTE.WHITE, 'center');
+      registerBtn(rX, botY, rW, 23, doRefresh);
+      return;
+    }
+
+    // Desktop Global Top 10 & Cloud Screen (full arrow-key navigation!)
+    const btnCount = signedIn ? 4 : 3;
+    if (lbCursor >= btnCount) lbCursor = 0;
+    if (consumeKey('ArrowLeft', 'KeyA')) { lbCursor = (lbCursor + btnCount - 1) % btnCount; window.audio.sfxClick(); }
+    if (consumeKey('ArrowRight', 'KeyD')) { lbCursor = (lbCursor + 1) % btnCount; window.audio.sfxClick(); }
+    if (consumeKey('KeyR')) { doRefresh(); }
+    if (consumeKey('Escape')) { state = 'title'; window.audio.sfxClick(); return; }
+    if (consumeKey('Enter', 'Space')) {
+      if (lbCursor === 0) { state = 'title'; window.audio.sfxClick(); return; }
+      if (lbCursor === 1) { doRefresh(); }
+      else if (lbCursor === 2) {
+        if (signedIn) editPlayerTag();
+        else triggerCloudSignIn();
+      } else if (lbCursor === 3 && signedIn) {
+        doSignOut();
+      }
+    }
+
+    drawPanel(12, 8, 456, 24, PALETTE.BLACK, PALETTE.WHITE, PALETTE.BLUE);
+    drawPixelText(ctx, L('GLOBAL TOP 10 LEADERBOARD & CLOUD SAVE', 'TOP 10 EDETABEL & PILVESALVESTUS'), VIEW_W / 2, 16, 1, PALETTE.SWE_GOLD, 'center');
+
+    // Cloud Account Status Bar
+    drawPanel(12, 36, 456, 22, PALETTE.DARK_NAVY, signedIn ? PALETTE.SWE_GOLD : PALETTE.BLUE, PALETTE.BLACK);
+    if (signedIn) {
+      const stTxt = cStatus === 'syncing'
+        ? L('SYNCING...', 'SÜNKROONIN...')
+        : (cStatus === 'error' ? L('SYNC ERR', 'VIGA') : L('SYNCED', 'SÜNKROONIS'));
+      const tagDisp = saveData.playerTag || L('NOT SET', 'MÄÄRAMATA');
+      drawPixelText(ctx, L(`CLOUD: ${stTxt}   TAG: ${tagDisp}   YOUR BEST: ${saveData.bestMass || 0} CM`, `PILV: ${stTxt}   NIMI: ${tagDisp}   SINU REK: ${saveData.bestMass || 0} CM`), VIEW_W / 2, 44, 1, PALETTE.SWE_GOLD, 'center');
+    } else {
+      drawPixelText(ctx, L(`CLOUD: OFF   SIGN IN WITH GOOGLE TO SYNC SAVES & JOIN TOP 10`, `PILV: VÄLJAS   LOGI GOOGLE'IGA SISSE SALVESTUSEKS & TOP 10-KS`), VIEW_W / 2, 44, 1, PALETTE.ICE_BLUE, 'center');
+    }
+
+    // Leaderboard Table
+    drawPanel(12, 62, 456, 166, PALETTE.ABYSS, PALETTE.ICE_BLUE, PALETTE.BLUE);
+    drawPixelText(ctx, '#', 26, 70, 1, PALETTE.ICE_BLUE);
+    drawPixelText(ctx, L('ARCADE TAG', 'MÄNGIJA'), 56, 70, 1, PALETTE.ICE_BLUE);
+    drawPixelText(ctx, L('MAX CM', 'PIKKUS'), 228, 70, 1, PALETTE.ICE_BLUE, 'right');
+    drawPixelText(ctx, L('EATEN', 'SÖÖDUD'), 294, 70, 1, PALETTE.ICE_BLUE, 'right');
+    drawPixelText(ctx, L('SEA', 'MERI'), 346, 70, 1, PALETTE.ICE_BLUE, 'right');
+    drawPixelText(ctx, L('SPECIES', 'KALA'), 454, 70, 1, PALETTE.ICE_BLUE, 'right');
+    ctx.fillStyle = PALETTE.BLUE;
+    ctx.fillRect(20, 81, 440, 1);
+
+    if (lb.loading && rows.length === 0) {
+      drawPixelText(ctx, L('LOADING GLOBAL TOP 10...', 'LAEN EDETABELIT...'), VIEW_W / 2, 140, 1, PALETTE.ICE_BLUE, 'center');
+    } else if (rows.length === 0) {
+      drawPixelText(ctx, L('NO VERIFIED SCORES YET!', 'KINNITATUD REKORDEID VEEL POLE!'), VIEW_W / 2, 130, 1, PALETTE.SWE_GOLD, 'center');
+      drawPixelText(ctx, L('SIGN IN AND COMPLETE A RUN TO CLAIM #1!', 'LOGI SISSE JA LÕPETA MÄNG ET VÕTTA #1 KOHT!'), VIEW_W / 2, 148, 1, PALETTE.ICE_BLUE, 'center');
+    } else {
+      rows.slice(0, 10).forEach((r, idx) => {
+        const ry = 87 + idx * 14;
+        const isMe = uid && r.uid === uid;
+        if (isMe) {
+          ctx.fillStyle = 'rgba(255, 216, 89, 0.14)';
+          ctx.fillRect(20, ry - 2, 440, 12);
+        }
+        const col = isMe ? PALETTE.SWE_GOLD : (idx === 0 ? PALETTE.SWE_GOLD : (idx % 2 === 0 ? PALETTE.WHITE : PALETTE.OFF_WHITE));
+        drawPixelText(ctx, `${idx + 1}.`, 26, ry, 1, col);
+        drawPixelText(ctx, r.name, 56, ry, 1, col);
+        drawPixelText(ctx, `${r.bestMass.toFixed(1)} CM`, 228, ry, 1, col, 'right');
+        drawPixelText(ctx, `${r.fishEaten}`, 294, ry, 1, PALETTE.ICE_BLUE, 'right');
+        drawPixelText(ctx, `L${r.level}-S${r.stage}`, 346, ry, 1, PALETTE.ICE_BLUE, 'right');
+        drawPixelText(ctx, fishShortName(r.fishId), 454, ry, 1, col, 'right');
+      });
+    }
+
+    // Bottom Navigation Buttons
+    const botY = 234;
+    if (signedIn) {
+      drawPanel(12, botY, 104, 26, lbCursor === 0 ? PALETTE.BLUE : PALETTE.BLACK, lbCursor === 0 ? PALETTE.SWE_GOLD : PALETTE.BLUE, PALETTE.BLACK);
+      drawPixelText(ctx, L('[ESC] BACK', '[ESC] TAGASI'), 64, botY + 9, 1, PALETTE.WHITE, 'center');
+      registerBtn(12, botY, 104, 26, () => { state = 'title'; window.audio.sfxClick(); });
+
+      drawPanel(124, botY, 108, 26, lbCursor === 1 ? PALETTE.BLUE : PALETTE.DARK_NAVY, lbCursor === 1 ? PALETTE.SWE_GOLD : PALETTE.ICE_BLUE, PALETTE.BLACK);
+      drawPixelText(ctx, L('[R] REFRESH', '[R] UUENDA'), 178, botY + 9, 1, PALETTE.WHITE, 'center');
+      registerBtn(124, botY, 108, 26, doRefresh);
+
+      drawPanel(240, botY, 114, 26, lbCursor === 2 ? PALETTE.BLUE : PALETTE.DARK_NAVY, lbCursor === 2 ? PALETTE.SWE_GOLD : PALETTE.SWE_GOLD, PALETTE.BLACK);
+      drawPixelText(ctx, L('EDIT TAG', 'MUUDA NIME'), 297, botY + 9, 1, PALETTE.SWE_GOLD, 'center');
+      registerBtn(240, botY, 114, 26, editPlayerTag);
+
+      drawPanel(362, botY, 106, 26, lbCursor === 3 ? PALETTE.BLUE : PALETTE.BLACK, lbCursor === 3 ? PALETTE.SWE_GOLD : PALETTE.ICE_BLUE, PALETTE.BLACK);
+      drawPixelText(ctx, L('SIGN OUT', 'LOGI VÄLJA'), 415, botY + 9, 1, PALETTE.WHITE, 'center');
+      registerBtn(362, botY, 106, 26, doSignOut);
+    } else {
+      drawPanel(12, botY, 126, 26, lbCursor === 0 ? PALETTE.BLUE : PALETTE.BLACK, lbCursor === 0 ? PALETTE.SWE_GOLD : PALETTE.BLUE, PALETTE.BLACK);
+      drawPixelText(ctx, L('[ESC] BACK', '[ESC] TAGASI'), 75, botY + 9, 1, PALETTE.WHITE, 'center');
+      registerBtn(12, botY, 126, 26, () => { state = 'title'; window.audio.sfxClick(); });
+
+      drawPanel(146, botY, 134, 26, lbCursor === 1 ? PALETTE.BLUE : PALETTE.DARK_NAVY, lbCursor === 1 ? PALETTE.SWE_GOLD : PALETTE.ICE_BLUE, PALETTE.BLACK);
+      drawPixelText(ctx, L('[R] REFRESH', '[R] UUENDA'), 213, botY + 9, 1, PALETTE.WHITE, 'center');
+      registerBtn(146, botY, 134, 26, doRefresh);
+
+      drawPanel(288, botY, 180, 26, lbCursor === 2 ? PALETTE.BLUE : PALETTE.BLUE, lbCursor === 2 ? PALETTE.WHITE : PALETTE.SWE_GOLD, PALETTE.BLACK);
+      drawPixelText(ctx, L('GOOGLE SIGN IN', 'GOOGLE SISSELOGIMINE'), 378, botY + 9, 1, PALETTE.WHITE, 'center');
+      registerBtn(288, botY, 180, 26, triggerCloudSignIn);
+    }
+  }
+
   // Patch Notes / Changelog Screen (bilingual EN/ET, spoiler-free)
   function updateAndRenderChangelog() {
     uiButtons = [];
@@ -6586,6 +7014,7 @@
   // Main Frame Loop
   let lastTime = null;
   function frame(now) {
+    ensureCloudBound();
     const dt = lastTime === null ? 0 : Math.max(0, Math.min(0.05, (now - lastTime) / 1000));
     lastTime = now;
     animClock += dt;
@@ -6604,6 +7033,8 @@
       updateAndRenderCodex();
     } else if (state === 'achievements') {
       updateAndRenderAchievements();
+    } else if (state === 'leaderboard') {
+      updateAndRenderLeaderboard();
     } else if (state === 'changelog') {
       updateAndRenderChangelog();
     } else if (state === 'tutorial') {
