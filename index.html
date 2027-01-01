@@ -5,7 +5,11 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="mobile-web-app-capable" content="yes" />
+  <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate" />
+  <meta http-equiv="Pragma" content="no-cache" />
+  <meta http-equiv="Expires" content="0" />
   <title>FISH GAME — Pixel Fish Adventure</title>
+  <style>html, body { margin: 0; background: #000; }</style>
   <!-- Google Analytics 4 (Cookieless Consent Mode v2 — no tracking cookies set) -->
   <script async src="https://www.googletagmanager.com/gtag/js?id=G-RC165PCEQW"></script>
   <script>
@@ -24,15 +28,32 @@
       allow_ad_personalization_signals: false
     });
   </script>
-  <link rel="stylesheet" href="style.css?v=10" />
 </head>
 <body>
   <div id="crt-wrapper">
     <canvas id="game-canvas" width="480" height="270"></canvas>
   </div>
 
-  <script src="audio.js?v=10"></script>
-  <script src="sprites.js?v=10"></script>
-  <script src="game.js?v=10"></script>
+  <!-- Sequential cache-busted loader: always pulls fresh CSS & JS in strict order -->
+  <script>
+    (function () {
+      var bust = '?t=' + Date.now();
+      var css = document.createElement('link');
+      css.rel = 'stylesheet';
+      css.href = 'style.css' + bust;
+      document.head.appendChild(css);
+
+      var scripts = ['audio.js', 'sprites.js', 'game.js'];
+      function loadNext(i) {
+        if (i >= scripts.length) return;
+        var s = document.createElement('script');
+        s.src = scripts[i] + bust;
+        s.async = false;
+        s.onload = function () { loadNext(i + 1); };
+        document.body.appendChild(s);
+      }
+      loadNext(0);
+    })();
+  </script>
 </body>
 </html>
