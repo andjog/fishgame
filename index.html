@@ -6,15 +6,33 @@
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="mobile-web-app-capable" content="yes" />
   <title>FISH GAME — Pixel Fish Adventure</title>
-  <link rel="stylesheet" href="style.css?v=8" />
+  <!-- Google Analytics 4 (Cookieless Consent Mode v2 — no tracking cookies set) -->
+  <script async src="https://www.googletagmanager.com/gtag/js?id=G-RC165PCEQW"></script>
+  <script>
+    window.dataLayer = window.dataLayer || [];
+    function gtag() { dataLayer.push(arguments); }
+    gtag('consent', 'default', {
+      analytics_storage: 'denied',
+      ad_storage: 'denied',
+      ad_user_data: 'denied',
+      ad_personalization: 'denied'
+    });
+    gtag('js', new Date());
+    gtag('config', 'G-RC165PCEQW', {
+      anonymize_ip: true,
+      allow_google_signals: false,
+      allow_ad_personalization_signals: false
+    });
+  </script>
+  <link rel="stylesheet" href="style.css?v=9" />
 </head>
 <body>
   <div id="crt-wrapper">
     <canvas id="game-canvas" width="480" height="270"></canvas>
   </div>
 
-  <script src="audio.js?v=8"></script>
-  <script src="sprites.js?v=8"></script>
-  <script src="game.js?v=8"></script>
+  <script src="audio.js?v=9"></script>
+  <script src="sprites.js?v=9"></script>
+  <script src="game.js?v=9"></script>
 </body>
 </html>

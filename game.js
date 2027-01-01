@@ -16,6 +16,15 @@
   const RUN_SAVE_KEY = 'kalamang_active_run_v1';
   const GAME_VERSION = 'V0.4';
 
+  // Safe GA4 Cookieless Event Helper (no-op if offline or blocked by ad blockers)
+  function track(eventName, params = {}) {
+    try {
+      if (typeof window !== 'undefined' && typeof window.gtag === 'function') {
+        window.gtag('event', eventName, { app_version: GAME_VERSION, ...params });
+      }
+    } catch (_) {}
+  }
+
   // Spoiler-free bilingual Patch Notes (beta versioning, newest first)
   const PATCH_NOTES = [
     {
@@ -131,6 +140,7 @@
 
   function toggleLang() {
     setLang(currentLang === 'et' ? 'en' : 'et', true);
+    track('language_switch', { lang: currentLang });
     window.audio.sfxClick();
   }
 
@@ -1476,6 +1486,7 @@
         saveData.achievements[ach.id] = true;
         saveData.pearls += ach.pearls;
         changed = true;
+        track('achievement_unlock', { achievement_id: ach.id });
         window.audio.sfxUnlock();
         pushToast({
           kind: 'ach',
@@ -1504,6 +1515,7 @@
       const eatenCnt = saveData.eatenBySpecies[species.id];
       if (eatenCnt >= (playable.unlockEats || 15)) {
         saveData.unlockedFish[playable.id] = true;
+        track('unlock_fish', { fish_id: playable.id });
         const rInfo = RARITY_INFO[playable.rarity] || RARITY_INFO.common;
         window.audio.sfxUnlock();
         pushToast({
@@ -1523,6 +1535,7 @@
       const mult = species.isBoss ? 4.5 : (species.xp >= 50 ? 1.45 : 1.0);
       if (Math.random() < pick.dropChance * mult) {
         saveData.unlockedPalettes[pick.id] = true;
+        track('unlock_palette', { palette_id: pick.id });
         const rInfo = RARITY_INFO[pick.rarity] || RARITY_INFO.common;
         window.audio.sfxUnlock();
         pushToast({
@@ -1726,6 +1739,11 @@
         state = 'map';
         window.audio.setMode('menu');
       }
+      track('run_resume', {
+        level: (run.levelIndex || 0) + 1,
+        stage: (run.stageIndex || 0) + 1,
+        resume_state: snap.state
+      });
       return true;
     } catch (_) {
       clearActiveRun();
@@ -2421,6 +2439,12 @@
 
     window.audio.setLevel(0);
     clearActiveRun();
+    track('run_start', {
+      fish: spec.id,
+      palette: skin.id,
+      lang: currentLang,
+      is_mobile: isMobileUI
+    });
     openRouteMap(0, [0]);
     if (!saveData.tutorialSeen) {
       tutorialPage = 0;
@@ -2472,6 +2496,7 @@
     run.waveProgress = 0;
     run.bossSpawned = false;
     run.bossDefeated = false;
+    run.bossSwallowed = false;
     run.endTransition = null;
     run.bannerTimer = 3.2;
     showMapOverlay = false;
@@ -3155,6 +3180,7 @@
             addFloatText(p.x, p.y - 12, L('EDDY! -1 HP', 'KEERIS! -1 ELU'), PALETTE.ICE_BLUE);
             if (p.hp <= 0) {
               p.alive = false;
+              p.deathKey = 'eddy';
               p.deathReason = L('SWALLOWED BY EDDY!', 'KEERIS NEELAS SIND!');
               window.audio.sfxDeath();
               addFloatText(p.x, p.y - 22, p.deathReason, PALETTE.WHITE);
@@ -3270,6 +3296,7 @@
                   addFloatText(p.x, p.y - 12, L('WAVE SLAM! -1 HP', 'LAINELÖÖK! -1 ELU'), PALETTE.ICE_BLUE);
                   if (p.hp <= 0) {
                     p.alive = false;
+                    p.deathKey = 'wave_slam';
                     p.deathReason = L('HIT BY WAVE SLAM!', 'LAINELÖÖK TABAS SIND!');
                     window.audio.sfxDeath();
                     addFloatText(p.x, p.y - 22, L('DEFEATED!', 'SIND ALISTATI!'), PALETTE.WHITE);
@@ -3701,6 +3728,7 @@
 
             if (wf.isBoss) {
               run.bossDefeated = true;
+              run.bossSwallowed = true;
               window.audio.sfxGrowTier();
               addFloatText(wf.x, wf.y - 18, L('BOSS SWALLOWED WHOLE!', 'NEELASID BOSSI TERVELT!'), PALETTE.SWE_GOLD);
               spawnParticles(wf.x, wf.y, 32, [PALETTE.WHITE, PALETTE.SWE_GOLD, PALETTE.ICE_BLUE], 125);
@@ -3812,6 +3840,7 @@
 
               if (p.hp <= 0) {
                 p.alive = false;
+                p.deathKey = `eaten_by_${wf.species.id}`;
                 p.deathReason = L(`EATEN BY ${fishName(wf.species)}!`, `${fishName(wf.species)} SÕI SIND ÄRA!`);
                 window.audio.sfxDeath();
                 addFloatText(p.x, p.y - 22, L('YOU WERE EATEN!', 'SIND SÖÖDI ÄRA!'), PALETTE.WHITE);
@@ -3886,6 +3915,17 @@
     if (!run.endTransition && players.every(p => !p.alive)) {
       clearActiveRun();
       writeSave();
+      const pDead = players[0] || {};
+      track('run_end', {
+        outcome: 'gameover',
+        level: (run.levelIndex || 0) + 1,
+        stage: (run.stageIndex || 0) + 1,
+        zone: zone.id,
+        death_reason: pDead.deathKey || 'unknown',
+        max_size: Math.round(pDead.size || 0),
+        fish_eaten: run.fishEaten || 0,
+        pearls_earned: run.pearlsEarned || 0
+      });
       run.bannerTimer = 0;
       showMapOverlay = false;
       run.endTransition = { kind: 'gameover', timer: 2.3, maxTimer: 2.3 };
@@ -3905,6 +3945,13 @@
       }
       if (zone.isBossWave) {
         const curLevel = getCurrentLevel();
+        track('level_clear', {
+          level: curLevel.index + 1,
+          boss: curLevel.bossId,
+          method: run.bossSwallowed ? 'swallow_whole' : 'tail_bite',
+          player_size: Math.round(p0 ? p0.size : 0),
+          loop: run.loopCount || 0
+        });
         if (run.levelIndex < LEVELS.length - 1) {
           bankRawPearls(curLevel.bossClearPearls || 10);
           writeSave();
@@ -3915,6 +3962,16 @@
           saveData.victories = (saveData.victories || 0) + 1;
           bankRawPearls(curLevel.bossClearPearls || 20);
           writeSave();
+          track('run_end', {
+            outcome: 'victory',
+            level: curLevel.index + 1,
+            stage: (run.stageIndex || 0) + 1,
+            zone: zone.id,
+            death_reason: 'none',
+            max_size: Math.round(p0 ? p0.size : 0),
+            fish_eaten: run.fishEaten || 0,
+            pearls_earned: run.pearlsEarned || 0
+          });
           window.audio.sfxLevelClear();
           run.endTransition = { kind: 'victory', timer: 2.6, maxTimer: 2.6 };
         } else {
@@ -3922,6 +3979,12 @@
           run.endTransition = { kind: 'bossdraft', timer: 2.2, maxTimer: 2.2 };
         }
       } else {
+        track('stage_clear', {
+          level: (run.levelIndex || 0) + 1,
+          stage: (run.stageIndex || 0) + 1,
+          zone: zone.id,
+          player_size: Math.round(p0 ? p0.size : 0)
+        });
         window.audio.sfxGrowTier();
         run.endTransition = { kind: 'stageclear', timer: 1.9, maxTimer: 1.9 };
       }
@@ -5595,6 +5658,7 @@
         saveData.pearls -= cost;
         saveData.upgrades[upg.id] = lvl + 1;
         writeSave();
+        track('shrine_upgrade', { upgrade_id: upg.id, new_level: lvl + 1, cost });
         window.audio.sfxUpgrade();
       } else {
         window.audio.sfxHurt();
@@ -6102,6 +6166,7 @@
       if (!saveData.tutorialSeen) {
         saveData.tutorialSeen = true;
         writeSave();
+        track('tutorial_complete', { first_time: true });
       }
       state = tutorialReturn || 'title';
       window.audio.sfxSelect();
