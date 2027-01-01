@@ -14,7 +14,7 @@
   const SAVE_KEY = 'kalamang_save_v1';
   const LEGACY_SAVE_KEY = 'laanemeri_baltic_roguelite_v2';
   const RUN_SAVE_KEY = 'kalamang_active_run_v1';
-  const GAME_VERSION = 'V0.7';
+  const GAME_VERSION = 'V0.7.1';
 
   // Safe GA4 Cookieless Event Helper (no-op if offline or blocked by ad blockers)
   function track(eventName, params = {}) {
@@ -27,6 +27,23 @@
 
   // Spoiler-free bilingual Patch Notes (beta versioning, newest first)
   const PATCH_NOTES = [
+    {
+      version: 'V0.7.1',
+      title: '24 ACHIEVEMENTS (10 NEW TROPHIES)',
+      etTitle: '24 SAAVUTUST (10 UUT TROFEED)',
+      items: [
+        'EXTENDED EAT, SIZE & TAIL-BITE LADDERS',
+        'ADDED FULL CODEX & PALETTE TROPHIES',
+        'ADDED ENDLESS DEEP+ & SHRINE TROPHIES',
+        'ADDED HERRING HERO & ALL-BOSS SWALLOW'
+      ],
+      etItems: [
+        'LAIENDATUD SÖÖMISE, SUURUSE & SABA TASUMED',
+        'KÕIGI KALADE, VÄRVIDE & KOODEKSI TROFEED',
+        'LÕPMATU SÜGAVIKU & PÜHAMU SAAVUTUSED',
+        'RÄIME KANGELANE & KÕIGI BOSSIDE NEELAMINE'
+      ]
+    },
     {
       version: 'V0.7',
       title: 'SYNC FIX, ENDLESS+, BALANCE & ACHIEV.',
@@ -1510,6 +1527,86 @@
       desc: 'UNLOCK ALL PLAYABLE FISH',
       etDesc: 'AVA KÕIK MÄNGITAVAD KALAD',
       check: (s) => PLAYABLE_SPECIES.every(ps => !!(s.unlockedFish && s.unlockedFish[ps.id]))
+    },
+    {
+      id: 'eater_1000',
+      name: 'ABYSSAL FEAST',
+      etName: 'SÜGAVIKU PIDUSÖÖK',
+      desc: 'EAT 1000 FISH IN TOTAL',
+      etDesc: 'SÖÖ KOKKU 1000 KALA',
+      check: (s) => (s.totalEaten || 0) >= 1000
+    },
+    {
+      id: 'size_120',
+      name: 'SEA LEVIATHAN',
+      etName: 'MERE LEVIAATAN',
+      desc: 'GROW TO 120 CM LONG',
+      etDesc: 'KASVA 120 CM PIKKUSEKS',
+      check: (s) => (s.bestMass || 0) >= 120
+    },
+    {
+      id: 'tail_biter_75',
+      name: 'APEX STALKER',
+      etName: 'TIPP-SABAKÜTT',
+      desc: 'LAND 75 TAIL-BITES IN TOTAL',
+      etDesc: 'TEE KOKKU 75 SABAHAMMUSTUST',
+      check: (s) => (s.totalTailBites || 0) >= 75
+    },
+    {
+      id: 'all_palettes',
+      name: 'LIVING RAINBOW',
+      etName: 'ELAV VIKERKAAR',
+      desc: 'UNLOCK ALL 8 COLOR PALETTES',
+      etDesc: 'AVA KÕIK 8 VÄRVIPALETTI',
+      check: (s) => FISH_PALETTES.every(p => !!(s.unlockedPalettes && s.unlockedPalettes[p.id]))
+    },
+    {
+      id: 'codex_all',
+      name: 'MARINE BIOLOGIST',
+      etName: 'MEREBIOLOOG',
+      desc: 'DISCOVER ALL SEA SPECIES',
+      etDesc: 'AVASTA KÕIK MERELIIGID',
+      check: (s) => WILD_SPECIES.every(sp => !!(s.discovered && s.discovered[sp.id]))
+    },
+    {
+      id: 'boss_swallow_all',
+      name: 'APEX GULPER',
+      etName: 'BOSSIDE NEELAJA',
+      desc: 'SWALLOW ALL 3 SEA BOSSES WHOLE',
+      etDesc: 'NEELA KÕIK 3 MEREBOSSI TERVELT',
+      check: (s) => !!(s.bossesSwallowed && s.bossesSwallowed.sturgeon && s.bossesSwallowed.seal && s.bossesSwallowed.swordfish)
+    },
+    {
+      id: 'endless_2min',
+      name: 'ABYSS SURVIVOR',
+      etName: 'SÜGAVIKU ELLUJÄÄJA',
+      desc: 'SURVIVE 2:00 IN ENDLESS DEEP+',
+      etDesc: 'PÜSI LÕPMATUS SÜGAVIKUS 2:00',
+      check: (s) => (s.bestEndlessSec || 0) >= 120
+    },
+    {
+      id: 'endless_boss',
+      name: 'INTRUDER SLAYER',
+      etName: 'SISSETUNGIJA TAPJA',
+      desc: 'DEFEAT A BOSS IN ENDLESS DEEP+',
+      etDesc: 'ALISTA BOSS LÕPMATUS SÜGAVIKUS',
+      check: (s) => (s.endlessBossKills || 0) >= 1
+    },
+    {
+      id: 'shrine_max',
+      name: 'SHRINE MASTER',
+      etName: 'PÜHAMU MEISTER',
+      desc: 'MAX OUT ANY SHRINE UPGRADE',
+      etDesc: 'ARENDA ÜKS PÜHAMU VÕIME MAKSINI',
+      check: (s) => PERM_UPGRADES.some(u => ((s.upgrades && s.upgrades[u.id]) || 0) >= u.maxLevel)
+    },
+    {
+      id: 'herring_hero',
+      name: 'HERRING HERO',
+      etName: 'RÄIME KANGELANE',
+      desc: 'WIN ALL 3 SEAS AS HERRING',
+      etDesc: 'VÕIDA KÕIK 3 MERD RÄIMENA',
+      check: (s) => !!s.herringVictory
     }
   ];
 
@@ -1528,6 +1625,10 @@
       totalEaten: 0,
       totalTailBites: 0,
       bossSwallows: 0,
+      bossesSwallowed: {},
+      bestEndlessSec: 0,
+      endlessBossKills: 0,
+      herringVictory: false,
       upgrades: {},
       discovered: { herring: true, sprat: true, mysid: true },
       seenBosses: {},
@@ -1555,6 +1656,7 @@
         discovered: { ...fallback.discovered, ...(parsed.discovered || {}) },
         seenBosses: { ...fallback.seenBosses, ...(parsed.seenBosses || {}) },
         bossesDefeated: { ...fallback.bossesDefeated, ...(parsed.bossesDefeated || {}) },
+        bossesSwallowed: { ...fallback.bossesSwallowed, ...(parsed.bossesSwallowed || {}) },
         unlockedFish: { ...fallback.unlockedFish, ...(parsed.unlockedFish || {}) },
         unlockedPalettes: { ...fallback.unlockedPalettes, ...(parsed.unlockedPalettes || {}) },
         eatenBySpecies: { ...fallback.eatenBySpecies, ...(parsed.eatenBySpecies || {}) },
@@ -1702,6 +1804,7 @@
       discovered: { ...(saveData.discovered || {}), ...(merged.discovered || {}) },
       seenBosses: { ...(saveData.seenBosses || {}), ...(merged.seenBosses || {}) },
       bossesDefeated: { ...(saveData.bossesDefeated || {}), ...(merged.bossesDefeated || {}) },
+      bossesSwallowed: { ...(saveData.bossesSwallowed || {}), ...(merged.bossesSwallowed || {}) },
       unlockedFish: { ...(saveData.unlockedFish || {}), ...(merged.unlockedFish || {}) },
       unlockedPalettes: { ...(saveData.unlockedPalettes || {}), ...(merged.unlockedPalettes || {}) },
       eatenBySpecies: { ...(saveData.eatenBySpecies || {}), ...(merged.eatenBySpecies || {}) },
@@ -4308,6 +4411,11 @@
 
     if (run.isEndless && !run.endTransition) {
       run.endlessTime = (run.endlessTime || 0) + dt;
+      const curSec = Math.floor(run.endlessTime);
+      if (curSec > (saveData.bestEndlessSec || 0)) {
+        saveData.bestEndlessSec = curSec;
+        if (curSec === 120) checkAchievements();
+      }
       run.endlessBossTimer = (run.endlessBossTimer || 50) - dt;
       if (run.endlessBossTimer <= 0 && !wildFish.some(f => f.isBoss)) {
         run.endlessBossTimer = 55;
@@ -4831,11 +4939,14 @@
             if (wf.isBoss) {
               if (!run.isEndless) run.bossDefeated = true;
               else {
+                saveData.endlessBossKills = (saveData.endlessBossKills || 0) + 1;
                 bankRawPearls(10);
                 p.hp = p.maxHp;
               }
               run.bossSwallowed = true;
               saveData.bossSwallows = (saveData.bossSwallows || 0) + 1;
+              if (!saveData.bossesSwallowed) saveData.bossesSwallowed = {};
+              saveData.bossesSwallowed[wf.species.id] = true;
               window.audio.sfxGrowTier();
               addFloatText(wf.x, wf.y - 18, L('BOSS SWALLOWED WHOLE!', 'NEELASID BOSSI TERVELT!'), PALETTE.SWE_GOLD);
               spawnParticles(wf.x, wf.y, 32, [PALETTE.WHITE, PALETTE.SWE_GOLD, PALETTE.ICE_BLUE], 125);
@@ -4919,6 +5030,7 @@
                 if (wf.isBoss) {
                   if (!run.isEndless) run.bossDefeated = true;
                   else {
+                    saveData.endlessBossKills = (saveData.endlessBossKills || 0) + 1;
                     bankRawPearls(10);
                     p.hp = p.maxHp;
                   }
@@ -5084,8 +5196,12 @@
         } else if (run.loopCount === 0 && !run.victoryShown) {
           run.victoryShown = true;
           saveData.victories = (saveData.victories || 0) + 1;
+          if (p0 && p0.species && p0.species.id === 'herring') {
+            saveData.herringVictory = true;
+          }
           bankRawPearls(curLevel.bossClearPearls || 20);
           writeSave();
+          checkAchievements();
           track('run_end', {
             outcome: 'victory',
             level: curLevel.index + 1,
@@ -7017,6 +7133,7 @@
         changePearls(-cost);
         saveData.upgrades[upg.id] = lvl + 1;
         writeSave(true);
+        checkAchievements();
         track('shrine_upgrade', { upgrade_id: upg.id, new_level: lvl + 1, cost });
         window.audio.sfxUpgrade();
       } else {
