@@ -1326,7 +1326,7 @@ const PLAYABLE_SPECIES = [
     id: 'perch',
     region: 0,
     rarity: 'common',
-    unlockEats: 100,
+    unlockEats: 50,
     enName: 'PERCH',
     estName: 'AHVEN',
     enSubName: 'STRIPED HUNTER',

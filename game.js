@@ -13,6 +13,7 @@
 
   const SAVE_KEY = 'kalamang_save_v1';
   const LEGACY_SAVE_KEY = 'laanemeri_baltic_roguelite_v2';
+  const RUN_SAVE_KEY = 'kalamang_active_run_v1';
 
   // Localization (English default; auto-selects Estonian if system/browser locale is Estonian, toggleable anytime)
   function detectSystemLang() {
@@ -1470,6 +1471,194 @@
     } catch (_) {}
   }
 
+  let savedRunSummary = loadActiveRunSummary();
+
+  function loadActiveRunSummary() {
+    try {
+      const raw = localStorage.getItem(RUN_SAVE_KEY);
+      if (!raw) return null;
+      const p = JSON.parse(raw);
+      if (!p || !p.run || !Array.isArray(p.players) || p.players.length === 0) return null;
+      if (!['playing', 'map', 'draft', 'levelclear'].includes(p.state)) return null;
+      if (p.players.every(pl => !pl.alive)) return null;
+      return {
+        levelIndex: p.run.levelIndex || 0,
+        stageIndex: p.state === 'map' ? (p.run.pendingStage || 0) : (p.run.stageIndex || 0),
+        state: p.state
+      };
+    } catch (_) {
+      return null;
+    }
+  }
+
+  function hasSavedRun() {
+    return !!savedRunSummary;
+  }
+
+  function clearActiveRun() {
+    savedRunSummary = null;
+    try {
+      localStorage.removeItem(RUN_SAVE_KEY);
+    } catch (_) {}
+  }
+
+  function saveActiveRun() {
+    if (!run || !players || players.length === 0) return;
+    if (players.every(p => !p.alive)) {
+      clearActiveRun();
+      return;
+    }
+    let saveState = state;
+    let saveDraftIds = draftChoices.map(m => m.id);
+    if (state === 'playing' && run.endTransition) {
+      const k = run.endTransition.kind;
+      if (k === 'gameover' || k === 'victory') {
+        clearActiveRun();
+        return;
+      }
+      if (k === 'levelclear') {
+        saveState = 'levelclear';
+      } else {
+        saveState = 'draft';
+        if (saveDraftIds.length < 3) {
+          saveDraftIds = [...RUN_MUTATIONS].sort(() => Math.random() - 0.5).slice(0, 3).map(m => m.id);
+        }
+      }
+    }
+    if (!['playing', 'map', 'draft', 'levelclear'].includes(saveState)) return;
+
+    const payload = {
+      v: 1,
+      state: saveState,
+      run: { ...run, endTransition: null, bannerTimer: 0 },
+      cam: { x: cam.x, y: cam.y, shake: 0 },
+      draftChoiceIds: saveDraftIds,
+      players: players.map(p => ({
+        index: p.index,
+        speciesId: p.species.id,
+        skinId: p.skin.id,
+        x: p.x, y: p.y, vx: p.vx, vy: p.vy,
+        facing: p.facing, size: p.size, tier: p.tier,
+        hp: p.hp, maxHp: p.maxHp, alive: p.alive,
+        dashCd: p.dashCd, dashMaxCd: p.dashMaxCd, dashTimer: 0,
+        invuln: p.invuln, frenzyTimer: p.frenzyTimer,
+        chompAnim: 0, eatenCount: p.eatenCount, hidden: !!p.hidden
+      })),
+      wildFish: saveState === 'playing' ? wildFish.map(wf => ({
+        speciesId: wf.species.id,
+        x: wf.x, y: wf.y, vx: wf.vx, vy: wf.vy,
+        facing: wf.facing, size: wf.size, spawnSize: wf.spawnSize,
+        hp: wf.hp, maxHp: wf.maxHp,
+        isBoss: !!wf.isBoss, isHunter: !!wf.isHunter,
+        speedMult: wf.speedMult || 1.0,
+        aiTimer: wf.aiTimer || 0, coilTimer: wf.coilTimer || 0,
+        lungeTimer: wf.lungeTimer || 0, lungeAng: wf.lungeAng || 0,
+        lungeCd: wf.lungeCd || 0, slamCd: wf.slamCd || 0,
+        slamWindup: wf.slamWindup || 0, comboLeft: wf.comboLeft || 0,
+        giveUpTimer: wf.giveUpTimer || 0, stunTimer: wf.stunTimer || 0,
+        chaseTime: wf.chaseTime || 0, tailBiteCd: wf.tailBiteCd || 0,
+        satietyTimer: wf.satietyTimer || 0, wildMeals: wf.wildMeals || 0,
+        ventHitCd: wf.ventHitCd || 0
+      })) : [],
+      pearls: saveState === 'playing' ? pearls.map(pr => ({ ...pr })) : [],
+      scenery: saveState === 'playing' ? scenery : null
+    };
+    try {
+      localStorage.setItem(RUN_SAVE_KEY, JSON.stringify(payload));
+      savedRunSummary = {
+        levelIndex: payload.run.levelIndex || 0,
+        stageIndex: saveState === 'map' ? (payload.run.pendingStage || 0) : (payload.run.stageIndex || 0),
+        state: saveState
+      };
+    } catch (_) {}
+  }
+
+  function resumeSavedRun() {
+    try {
+      const raw = localStorage.getItem(RUN_SAVE_KEY);
+      if (!raw) { savedRunSummary = null; return false; }
+      const snap = JSON.parse(raw);
+      if (!snap || !snap.run || !Array.isArray(snap.players) || snap.players.length === 0) {
+        clearActiveRun();
+        return false;
+      }
+
+      run = { ...snap.run, endTransition: null, bannerTimer: 0 };
+      players = snap.players.map(pl => {
+        const sp = PLAYABLE_SPECIES.find(s => s.id === pl.speciesId) || PLAYABLE_SPECIES[0];
+        const sk = FISH_PALETTES.find(pal => pal.id === pl.skinId) || FISH_PALETTES[0];
+        return {
+          ...pl,
+          species: sp,
+          skin: sk,
+          dashTimer: 0,
+          chompAnim: 0
+        };
+      });
+
+      particles = [];
+      floatTexts = [];
+      shockwaves = [];
+      bubbleClouds = [];
+
+      const lvl = getCurrentLevel();
+      const zone = getCurrentZone();
+      window.audio.setLevel(run.levelIndex || 0);
+
+      if (snap.state === 'playing') {
+        wildFish = (snap.wildFish || []).map(wf => {
+          const sp = WILD_SPECIES.find(s => s.id === wf.speciesId);
+          return sp ? { ...wf, species: sp, hurtFlash: 0 } : null;
+        }).filter(Boolean);
+        pearls = (snap.pearls || []).map(pr => ({ ...pr }));
+        if (snap.scenery && Array.isArray(snap.scenery.rocks)) {
+          scenery = {
+            rocks: [], kelps: [], groves: [], wrecks: [], shells: [], bubbles: [], snow: [],
+            reefs: [], upwellings: [], seamounts: [], jetstreams: [], eddies: [],
+            ...snap.scenery
+          };
+        } else {
+          generateScenery(zone, lvl);
+        }
+        cam = snap.cam
+          ? { x: snap.cam.x || 0, y: snap.cam.y || 0, shake: 0 }
+          : { x: WORLD_W / 2 - VIEW_W / 2, y: WORLD_H / 2 - VIEW_H / 2, shake: 0 };
+        showMapOverlay = false;
+        isPaused = true;
+        pauseCursor = 0;
+        state = 'playing';
+        window.audio.setMode(zone.isBossWave ? 'boss' : 'sea');
+      } else if (snap.state === 'draft') {
+        const restored = (snap.draftChoiceIds || [])
+          .map(id => RUN_MUTATIONS.find(m => m.id === id))
+          .filter(Boolean);
+        draftChoices = restored.length === 3
+          ? restored
+          : [...RUN_MUTATIONS].sort(() => Math.random() - 0.5).slice(0, 3);
+        draftCursor = 0;
+        showMapOverlay = false;
+        isPaused = false;
+        state = 'draft';
+        window.audio.setMode('menu');
+      } else if (snap.state === 'levelclear') {
+        showMapOverlay = false;
+        isPaused = false;
+        state = 'levelclear';
+        window.audio.setMode('menu');
+      } else {
+        mapCursor = 0;
+        showMapOverlay = false;
+        isPaused = false;
+        state = 'map';
+        window.audio.setMode('menu');
+      }
+      return true;
+    } catch (_) {
+      clearActiveRun();
+      return false;
+    }
+  }
+
   function getUpgradeLevel(id) {
     return (saveData.upgrades && saveData.upgrades[id]) || 0;
   }
@@ -1528,6 +1717,18 @@
 
   window.addEventListener('resize', syncViewport);
   window.addEventListener('orientationchange', () => setTimeout(syncViewport, 60));
+  window.addEventListener('pagehide', saveActiveRun);
+  if (typeof document !== 'undefined' && document.addEventListener) {
+    document.addEventListener('visibilitychange', () => {
+      if (document.hidden) {
+        if (state === 'playing' && !run.endTransition && !isPaused) {
+          isPaused = true;
+          pauseCursor = 0;
+        }
+        saveActiveRun();
+      }
+    });
+  }
   const touchJoy = {
     active: false,
     id: null,
@@ -1612,7 +1813,7 @@
       window.screen.orientation.lock('landscape').catch(() => {});
     }
 
-    if (state !== 'playing' || showMapOverlay) {
+    if (state !== 'playing' || showMapOverlay || isPaused) {
       const t = e.changedTouches[0];
       if (t) {
         const pt = clientToView(t.clientX, t.clientY);
@@ -1633,18 +1834,20 @@
       const t = e.changedTouches[i];
       const pt = clientToView(t.clientX, t.clientY);
 
-      // Top HUD Touch Zones: [MAP] (center), [EXIT] (top-right)
+      // Top HUD Touch Zones: [MAP] (center), [PAUSE] (top-right)
       if (pt.y <= 28) {
-        if (pt.x > VIEW_W - 28) {
+        if (!run.endTransition && pt.x > VIEW_W - 28) {
           touchJoy.active = false;
           touchJoy.dx = 0;
           touchJoy.dy = 0;
-          state = 'title';
-          window.audio.setMode('menu');
+          touchJoy.dashHeld = false;
+          isPaused = true;
+          pauseCursor = 0;
+          saveActiveRun();
           window.audio.sfxClick();
           continue;
         }
-        if (pt.x >= VIEW_W * 0.36 && pt.x <= VIEW_W - 28) {
+        if (!run.endTransition && pt.x >= VIEW_W * 0.36 && pt.x <= VIEW_W - 28) {
           showMapOverlay = true;
           touchJoy.active = false;
           touchJoy.dx = 0;
@@ -1743,6 +1946,8 @@
   let draftCursor = 0;
   let mapCursor = 0;
   let showMapOverlay = false;
+  let isPaused = false;
+  let pauseCursor = 0;
   let confirmReset = false;
 
   // Active Run Entities
@@ -2093,6 +2298,7 @@
       fishEaten: 0,
       bossSpawned: false,
       bossDefeated: false,
+      endTransition: null,
       pearlChanceBonus: 0,
       bannerTimer: 3.2
     };
@@ -2129,6 +2335,7 @@
     }];
 
     window.audio.setLevel(0);
+    clearActiveRun();
     openRouteMap(0, [0]);
   }
 
@@ -2150,8 +2357,10 @@
     run.availableNodes = allowedNodes;
     mapCursor = 0;
     showMapOverlay = false;
+    isPaused = false;
     state = 'map';
     window.audio.setMode('menu');
+    saveActiveRun();
   }
 
   function getCurrentZone() {
@@ -2173,8 +2382,10 @@
     run.waveProgress = 0;
     run.bossSpawned = false;
     run.bossDefeated = false;
+    run.endTransition = null;
     run.bannerTimer = 3.2;
     showMapOverlay = false;
+    isPaused = false;
 
     wildFish = [];
     pearls = [];
@@ -2228,6 +2439,7 @@
     }
 
     state = 'playing';
+    saveActiveRun();
   }
 
   function getAvgPlayerSize() {
@@ -2535,18 +2747,88 @@
     if (run.bannerTimer > 0) run.bannerTimer -= dt;
     if (cam.shake > 0) cam.shake = Math.max(0, cam.shake - dt * 18);
 
-    if (consumeKey('Tab', 'KeyP')) {
+    const endTr = run.endTransition;
+    const inWinCelebration = !!(endTr && endTr.kind !== 'gameover');
+    if (endTr) {
+      showMapOverlay = false;
+      isPaused = false;
+      endTr.timer -= dt;
+      if (endTr.timer <= 0) {
+        const finishedKind = endTr.kind;
+        run.endTransition = null;
+        if (finishedKind === 'gameover') {
+          clearActiveRun();
+          state = 'gameover';
+          window.audio.setMode('menu');
+        } else if (finishedKind === 'levelclear') {
+          state = 'levelclear';
+          saveActiveRun();
+          window.audio.setMode('menu');
+        } else if (finishedKind === 'victory') {
+          clearActiveRun();
+          state = 'victory';
+          window.audio.setMode('menu');
+        } else {
+          openDraftScreen();
+        }
+        return;
+      }
+    }
+
+    // Desktop top-right Pause button click check (before gameplay input consumes mouse.clicked)
+    if (!endTr && !isPaused && !showMapOverlay && mouse.clicked && mouse.x >= VIEW_W - 24 && mouse.y <= 25) {
+      mouse.clicked = false;
+      isPaused = true;
+      pauseCursor = 0;
+      saveActiveRun();
+      window.audio.sfxClick();
+      return;
+    }
+
+    if (!endTr && !isPaused && consumeKey('Tab')) {
       showMapOverlay = !showMapOverlay;
       window.audio.sfxClick();
     }
-    if (consumeKey('Escape')) {
+    if (!endTr && consumeKey('Escape', 'KeyP')) {
       if (showMapOverlay) {
         showMapOverlay = false;
         window.audio.sfxClick();
         return;
       }
-      state = 'title';
-      window.audio.setMode('menu');
+      isPaused = !isPaused;
+      pauseCursor = 0;
+      touchJoy.active = false;
+      touchJoy.dx = 0;
+      touchJoy.dy = 0;
+      touchJoy.dashHeld = false;
+      if (isPaused) saveActiveRun();
+      window.audio.sfxClick();
+      return;
+    }
+    if (isPaused) {
+      if (consumeKey('ArrowUp', 'KeyW')) { pauseCursor = (pauseCursor + 3) % 4; window.audio.sfxClick(); }
+      if (consumeKey('ArrowDown', 'KeyS')) { pauseCursor = (pauseCursor + 1) % 4; window.audio.sfxClick(); }
+      if (consumeKey('Enter', 'Space')) {
+        if (pauseCursor === 0) {
+          isPaused = false;
+          window.audio.sfxClick();
+        } else if (pauseCursor === 1) {
+          window.audio.toggleMute();
+        } else if (pauseCursor === 2) {
+          isPaused = false;
+          window.audio.sfxSelect();
+          startNewRun();
+        } else {
+          writeSave();
+          saveActiveRun();
+          isPaused = false;
+          run.endTransition = null;
+          titleCursor = 0;
+          state = 'title';
+          window.audio.setMode('menu');
+          window.audio.sfxClick();
+        }
+      }
       return;
     }
     if (showMapOverlay) {
@@ -2555,6 +2837,11 @@
         window.audio.sfxClick();
       }
       return;
+    }
+
+    // Gentle slow-motion during death / boss-clear in-world hold so players clearly see what happened!
+    if (endTr) {
+      dt = endTr.kind === 'gameover' ? dt * 0.45 : (endTr.kind === 'stageclear' ? dt : dt * 0.72);
     }
 
     // Dynamic surging currents in deeper sea stages!
@@ -2743,7 +3030,7 @@
             p.vx += (-Math.sin(ang) * 185 * ed.spinDir + Math.cos(ang) * 55) * dt;
             p.vy += (Math.cos(ang) * 185 * ed.spinDir + Math.sin(ang) * 55) * dt;
           }
-          if (d < ed.r * 0.58 && p.invuln <= 0) {
+          if (d < ed.r * 0.58 && p.invuln <= 0 && !inWinCelebration) {
             p.hp = Math.max(0, p.hp - 1);
             p.dashTimer = 0;
             p.invuln = 1.25;
@@ -2755,8 +3042,9 @@
             addFloatText(p.x, p.y - 12, L('EDDY! -1 HP', 'KEERIS! -1 ELU'), PALETTE.ICE_BLUE);
             if (p.hp <= 0) {
               p.alive = false;
+              p.deathReason = L('SWALLOWED BY EDDY!', 'KEERIS NEELAS SIND!');
               window.audio.sfxDeath();
-              addFloatText(p.x, p.y - 22, L('SWALLOWED BY EDDY!', 'KEERIS NEELAS SIND!'), PALETTE.WHITE);
+              addFloatText(p.x, p.y - 22, p.deathReason, PALETTE.WHITE);
             }
           }
         }
@@ -2862,13 +3150,14 @@
                 const pa = Math.atan2(p.y - wf.y, p.x - wf.x);
                 p.vx = Math.cos(pa) * 205;
                 p.vy = Math.sin(pa) * 205;
-                if (pd < 58 && p.invuln <= 0) {
+                if (pd < 58 && p.invuln <= 0 && !inWinCelebration) {
                   p.hp = Math.max(0, p.hp - 1);
                   p.invuln = 1.25;
                   window.audio.sfxHurt();
                   addFloatText(p.x, p.y - 12, L('WAVE SLAM! -1 HP', 'LAINELÖÖK! -1 ELU'), PALETTE.ICE_BLUE);
                   if (p.hp <= 0) {
                     p.alive = false;
+                    p.deathReason = L('HIT BY WAVE SLAM!', 'LAINELÖÖK TABAS SIND!');
                     window.audio.sfxDeath();
                     addFloatText(p.x, p.y - 22, L('DEFEATED!', 'SIND ALISTATI!'), PALETTE.WHITE);
                   }
@@ -3380,7 +3669,7 @@
               } else {
                 checkAchievements();
               }
-            } else if (p.invuln <= 0 && wf.stunTimer <= 0) {
+            } else if (p.invuln <= 0 && wf.stunTimer <= 0 && !inWinCelebration) {
               const isCrushingBite = (wf.isBoss && wf.lungeTimer > 0) || wf.size >= p.size * 1.85;
               const dmg = isCrushingBite ? 2 : 1;
 
@@ -3410,6 +3699,7 @@
 
               if (p.hp <= 0) {
                 p.alive = false;
+                p.deathReason = L(`EATEN BY ${fishName(wf.species)}!`, `${fishName(wf.species)} SÕI SIND ÄRA!`);
                 window.audio.sfxDeath();
                 addFloatText(p.x, p.y - 22, L('YOU WERE EATEN!', 'SIND SÖÖDI ÄRA!'), PALETTE.WHITE);
               }
@@ -3424,9 +3714,11 @@
       }
     }
 
-    // Update Pearls
+    // Update Pearls (during win celebration, pull nearby pearls straight into the player!)
     const pMagnet = players[0] ? (players[0].species.magnetBonus || 0) : 0;
-    const pullRadius = 18 + getUpgradeLevel('magnet') * 20 + pMagnet;
+    const basePull = 18 + getUpgradeLevel('magnet') * 20 + pMagnet;
+    const pullRadius = inWinCelebration ? Math.max(basePull, 360) : basePull;
+    const pullForce = inWinCelebration ? 420 : 235;
     for (let i = pearls.length - 1; i >= 0; i--) {
       const pr = pearls[i];
       pr.life -= dt;
@@ -3444,8 +3736,8 @@
           addFloatText(pr.x, pr.y - 6, L('+1 PEARL', '+1 PÄRL'), PALETTE.ICE_BLUE);
           break;
         } else if (d < pullRadius) {
-          pr.vx += ((p.x - pr.x) / d) * 235 * dt;
-          pr.vy += ((p.y - pr.y) / d) * 235 * dt;
+          pr.vx += ((p.x - pr.x) / d) * pullForce * dt;
+          pr.vy += ((p.y - pr.y) / d) * pullForce * dt;
         }
       }
 
@@ -3477,40 +3769,48 @@
       if (ft.life <= 0) floatTexts.splice(i, 1);
     }
 
-    // Check Team Wipe -> Game Over
-    if (players.every(p => !p.alive)) {
+    // Check Team Wipe -> Hold on map for ~2.3s so player sees what happened before Game Over menu
+    if (!run.endTransition && players.every(p => !p.alive)) {
+      clearActiveRun();
       writeSave();
-      state = 'gameover';
-      window.audio.setMode('menu');
+      run.bannerTimer = 0;
+      showMapOverlay = false;
+      run.endTransition = { kind: 'gameover', timer: 2.3, maxTimer: 2.3 };
       return;
     }
 
-    // Check Wave / Boss Clear!
+    // Check Wave / Boss Clear -> Hold on map for ~2s celebration before transitioning to menu
     const quota = zone.quota * (1 + run.loopCount * 0.50);
     const waveDone = zone.isBossWave ? run.bossDefeated : (run.waveProgress >= quota);
-    if (waveDone) {
+    if (!run.endTransition && waveDone) {
       writeSave();
+      run.bannerTimer = 0;
+      showMapOverlay = false;
+      const p0 = players[0];
+      if (p0 && p0.alive) {
+        spawnParticles(p0.x, p0.y, 18, [PALETTE.WHITE, PALETTE.SWE_GOLD, PALETTE.ICE_BLUE], 85);
+      }
       if (zone.isBossWave) {
         const curLevel = getCurrentLevel();
         if (run.levelIndex < LEVELS.length - 1) {
           bankRawPearls(curLevel.bossClearPearls || 10);
           writeSave();
-          state = 'levelclear';
           window.audio.sfxLevelClear();
-          window.audio.setMode('menu');
+          run.endTransition = { kind: 'levelclear', timer: 2.4, maxTimer: 2.4 };
         } else if (run.loopCount === 0 && !run.victoryShown) {
           run.victoryShown = true;
           saveData.victories = (saveData.victories || 0) + 1;
           bankRawPearls(curLevel.bossClearPearls || 20);
           writeSave();
-          state = 'victory';
           window.audio.sfxLevelClear();
-          window.audio.setMode('menu');
+          run.endTransition = { kind: 'victory', timer: 2.6, maxTimer: 2.6 };
         } else {
-          openDraftScreen();
+          window.audio.sfxLevelClear();
+          run.endTransition = { kind: 'bossdraft', timer: 2.2, maxTimer: 2.2 };
         }
       } else {
-        openDraftScreen();
+        window.audio.sfxGrowTier();
+        run.endTransition = { kind: 'stageclear', timer: 1.9, maxTimer: 1.9 };
       }
     }
   }
@@ -3520,7 +3820,8 @@
     draftChoices = shuffled.slice(0, 3);
     draftCursor = 0;
     state = 'draft';
-    window.audio.sfxGrowTier();
+    saveActiveRun();
+    window.audio.sfxSelect();
   }
 
   // Rendering Helpers
@@ -3963,11 +4264,24 @@
       }
     });
 
-    // Render Player (Single-Player)
+    // Render Player (Single-Player) + Death Spot Ring during Game Over in-world hold
     players.forEach(p => {
-      if (!p.alive) return;
       const px = Math.round(p.x - cx);
       const py = Math.round(p.y - cy);
+      if (!p.alive) {
+        if (run.endTransition && run.endTransition.kind === 'gameover') {
+          const prog = 1 - Math.max(0, run.endTransition.timer / run.endTransition.maxTimer);
+          const ringR = Math.round(10 + prog * 28);
+          ctx.save();
+          ctx.strokeStyle = Math.floor(animClock * 10) % 2 === 0 ? PALETTE.CORAL : PALETTE.WHITE;
+          ctx.lineWidth = 2;
+          ctx.beginPath();
+          ctx.arc(px, py, ringR, 0, Math.PI * 2);
+          ctx.stroke();
+          ctx.restore();
+        }
+        return;
+      }
 
       if (p.invuln > 0 && Math.floor(animClock * 16) % 2 === 0) return;
 
@@ -4019,15 +4333,17 @@
       ctx.fillRect(VIEW_W - 24, 32, 24, VIEW_H - 60);
     }
 
-    if (!showMapOverlay) {
+    if (!showMapOverlay && !isPaused) {
       renderHUD(zone);
     }
 
-    if ((isTouchDevice || isMobileUI) && !showMapOverlay) {
+    if ((isTouchDevice || isMobileUI) && !showMapOverlay && !isPaused) {
       renderTouchControls();
     }
 
-    if (showMapOverlay) {
+    if (isPaused) {
+      renderPauseOverlay(zone, level);
+    } else if (showMapOverlay) {
       ctx.fillStyle = 'rgba(0, 5, 14, 0.90)';
       ctx.fillRect(0, 0, VIEW_W, VIEW_H);
       drawPanel(8, 8, VIEW_W - 16, 24, PALETTE.BLACK, PALETTE.WHITE, PALETTE.BLUE);
@@ -4036,6 +4352,98 @@
       drawPanel(12, VIEW_H - 32, VIEW_W - 24, 24, PALETTE.BLUE, PALETTE.WHITE, PALETTE.BLACK);
       drawPixelText(ctx, isMobileUI ? L('TAP TO RESUME', 'PUUDUTA JÄTKAMISEKS') : L('[TAB / SPACE] RESUME SWIM', '[TAB / TÜHIK] JÄTKA UJUMIST'), VIEW_W / 2, VIEW_H - 23, 1, PALETTE.WHITE, 'center');
     }
+  }
+
+  // Pause Menu Overlay (triggered via top-right || Pause button or Esc/P; offers Resume, Sound, Restart & Exit)
+  function renderPauseOverlay(zone, level) {
+    uiButtons = [];
+    ctx.fillStyle = 'rgba(0, 5, 14, 0.78)';
+    ctx.fillRect(0, 0, VIEW_W, VIEW_H);
+
+    const doResume = () => {
+      isPaused = false;
+      window.audio.sfxClick();
+    };
+    const doSound = () => {
+      window.audio.toggleMute();
+    };
+    const doRestart = () => {
+      isPaused = false;
+      window.audio.sfxSelect();
+      startNewRun();
+    };
+    const doExit = () => {
+      writeSave();
+      saveActiveRun();
+      isPaused = false;
+      run.endTransition = null;
+      titleCursor = 0;
+      state = 'title';
+      window.audio.setMode('menu');
+      window.audio.sfxClick();
+    };
+
+    if (isMobileUI) {
+      const pw = Math.min(264, VIEW_W - 16);
+      const ph = 132;
+      const px = Math.round((VIEW_W - pw) / 2);
+      const py = Math.round((VIEW_H - ph) / 2);
+      drawPanel(px, py, pw, ph, PALETTE.ABYSS, PALETTE.WHITE, PALETTE.BLUE);
+      drawPixelText(ctx, L('PAUSED', 'PAUS'), VIEW_W / 2, py + 10, 2, PALETTE.SWE_GOLD, 'center', PALETTE.BLUE);
+      drawPixelText(ctx, L(`LVL ${level.index + 1}/3: ${zoneName(zone)}`, `TASE ${level.index + 1}/3: ${zoneName(zone)}`), VIEW_W / 2, py + 28, 1, PALETTE.ICE_BLUE, 'center');
+
+      const mobOpts = [
+        { label: L('RESUME', 'JÄTKA'), bg: PALETTE.BLUE, border: PALETTE.WHITE, col: PALETTE.WHITE, action: doResume },
+        { label: L(window.audio.muted ? 'SOUND:OFF' : 'SOUND:ON', window.audio.muted ? 'HELI:MAAS' : 'HELI:SEES'), bg: PALETTE.DARK_NAVY, border: PALETTE.BLUE, col: PALETTE.ICE_BLUE, action: doSound },
+        { label: L('RESTART', 'UUESTI'), bg: PALETTE.DARK_NAVY, border: PALETTE.WHITE, col: PALETTE.WHITE, action: doRestart },
+        { label: L('EXIT MENU', 'PEAMENÜÜ'), bg: '#1A050A', border: PALETTE.CORAL, col: PALETTE.CORAL, action: doExit }
+      ];
+      const colW = Math.floor((pw - 24) / 2);
+      const rowH = 36;
+      mobOpts.forEach((opt, idx) => {
+        const col = idx % 2;
+        const row = Math.floor(idx / 2);
+        const bx = px + 9 + col * (colW + 6);
+        const by = py + 42 + row * (rowH + 6);
+        drawPanel(bx, by, colW, rowH, opt.bg, opt.border, PALETTE.BLACK);
+        drawPixelText(ctx, opt.label, bx + colW / 2, by + 15, 1, opt.col, 'center');
+        registerBtn(bx, by, colW, rowH, opt.action);
+      });
+      return;
+    }
+
+    // Desktop Pause Menu
+    const pw = 256;
+    const ph = 186;
+    const px = Math.round((VIEW_W - pw) / 2);
+    const py = Math.round((VIEW_H - ph) / 2);
+    drawPanel(px, py, pw, ph, PALETTE.ABYSS, PALETTE.WHITE, PALETTE.BLUE);
+    drawPixelText(ctx, L('PAUSED', 'PAUS'), VIEW_W / 2, py + 12, 2, PALETTE.SWE_GOLD, 'center', PALETTE.BLUE);
+    drawPixelText(ctx, L(`LEVEL ${level.index + 1}/3 - ${zoneName(zone)}`, `TASE ${level.index + 1}/3 - ${zoneName(zone)}`), VIEW_W / 2, py + 32, 1, PALETTE.ICE_BLUE, 'center');
+
+    const deskOpts = [
+      { label: L('RESUME GAME', 'JÄTKA MÄNGU'), action: doResume },
+      { label: L(window.audio.muted ? 'SOUND: OFF' : 'SOUND: ON', window.audio.muted ? 'HELI: MAAS' : 'HELI: SEES'), action: doSound },
+      { label: L('RESTART RUN', 'UUS KATSE'), action: doRestart },
+      { label: L('EXIT TO MENU', 'VÄLJU MENÜÜSSE'), isExit: true, action: doExit }
+    ];
+    deskOpts.forEach((opt, idx) => {
+      const bx = px + 20;
+      const by = py + 48 + idx * 28;
+      const bw = pw - 40;
+      const bh = 23;
+      const sel = idx === pauseCursor;
+      const bg = sel ? (opt.isExit ? PALETTE.LAT_CARMINE : PALETTE.BLUE) : (opt.isExit ? '#16060B' : PALETTE.BLACK);
+      const border = sel ? PALETTE.WHITE : (opt.isExit ? PALETTE.CORAL : PALETTE.BLUE);
+      drawPanel(bx, by, bw, bh, bg, border, PALETTE.BLACK);
+      drawPixelText(ctx, sel ? `> ${opt.label} <` : opt.label, VIEW_W / 2, by + 8, 1, (opt.isExit && !sel) ? PALETTE.CORAL : PALETTE.WHITE, 'center');
+      registerBtn(bx, by, bw, bh, () => {
+        pauseCursor = idx;
+        opt.action();
+      });
+    });
+
+    drawPixelText(ctx, L('[ESC / P] RESUME', '[ESC / P] JÄTKA'), VIEW_W / 2, py + 166, 1, PALETTE.SILVER, 'center');
   }
 
   // Puutetundlik juhtkang ja sööstunupp mobiilile (sunnitud rõhtpaigutus)
@@ -4139,9 +4547,34 @@
       ctx.drawImage(pearlIcon, VIEW_W - 56, 3);
       drawPixelText(ctx, `${saveData.pearls}`, VIEW_W - 44, 5, 1, PALETTE.WHITE);
       drawPanel(VIEW_W - 22, 3, 19, 19, PALETTE.DARK_NAVY, PALETTE.WHITE, PALETTE.BLACK);
-      drawPixelText(ctx, 'X', VIEW_W - 12, 9, 1, PALETTE.WHITE, 'center');
+      ctx.fillStyle = PALETTE.WHITE;
+      ctx.fillRect(VIEW_W - 16, 8, 3, 9);
+      ctx.fillRect(VIEW_W - 11, 8, 3, 9);
 
-      if (run.bannerTimer > 0) {
+      if (run.endTransition) {
+        const tr = run.endTransition;
+        const bw = Math.min(244, VIEW_W - 16);
+        const bx = Math.round((VIEW_W - bw) / 2);
+        const isDead = tr.kind === 'gameover';
+        const pDeath = players[0] && players[0].deathReason;
+        const titleTxt = isDead
+          ? L('FALLEN IN THE DEEP!', 'LANGESID SÜGAVIKUS!')
+          : (tr.kind === 'victory'
+            ? L('VICTORY! 3 SEAS CONQUERED!', 'VÕIT! 3 MERD ALISTATUD!')
+            : (tr.kind === 'levelclear'
+              ? L(`LEVEL ${level.index + 1} CLEAR!`, `TASE ${level.index + 1} LÄBITUD!`)
+              : (tr.kind === 'bossdraft'
+                ? L('BOSS DEFEATED!', 'BOSS ALISTATUD!')
+                : L(`STAGE ${(run.stageIndex || 0) + 1}/${stages.length} CLEAR!`, `ETAPP ${(run.stageIndex || 0) + 1}/${stages.length} LÄBITUD!`))));
+        const subTxt = isDead
+          ? (pDeath || L('YOU WERE EATEN!', 'SIND SÖÖDI ÄRA!'))
+          : (tr.kind === 'stageclear'
+            ? L(`${zoneName(zone)} COMPLETE`, `${zoneName(zone)} LÄBITUD`)
+            : L(`${lvlBoss(level)} DEFEATED!`, `${lvlBoss(level)} ALISTATUD!`));
+        drawPanel(bx, 32, bw, 36, PALETTE.BLACK, isDead ? PALETTE.CORAL : PALETTE.SWE_GOLD, isDead ? PALETTE.LAT_CARMINE : PALETTE.BLUE);
+        drawPixelText(ctx, titleTxt, VIEW_W / 2, 40, 1, isDead ? PALETTE.CORAL : PALETTE.SWE_GOLD, 'center');
+        drawPixelText(ctx, subTxt, VIEW_W / 2, 54, 1, PALETTE.WHITE, 'center');
+      } else if (run.bannerTimer > 0) {
         const bw = Math.min(244, VIEW_W - 16);
         const bx = Math.round((VIEW_W - bw) / 2);
         drawPanel(bx, 32, bw, 36, PALETTE.BLACK, PALETTE.WHITE, PALETTE.BLUE);
@@ -4207,10 +4640,37 @@
 
     const pearlCountTxt = `${saveData.pearls}`;
     const pearlCountW = pearlCountTxt.length * 6 - 1;
-    ctx.drawImage(pearlIcon, VIEW_W - 8 - pearlCountW - 13, 7);
-    drawPixelText(ctx, pearlCountTxt, VIEW_W - 8, 9, 1, PALETTE.WHITE, 'right');
+    ctx.drawImage(pearlIcon, VIEW_W - 28 - pearlCountW - 13, 7);
+    drawPixelText(ctx, pearlCountTxt, VIEW_W - 28, 9, 1, PALETTE.WHITE, 'right');
 
-    if (run.bannerTimer > 0) {
+    // Top-right Pause button (||)
+    drawPanel(VIEW_W - 22, 3, 19, 19, PALETTE.DARK_NAVY, PALETTE.WHITE, PALETTE.BLACK);
+    ctx.fillStyle = PALETTE.WHITE;
+    ctx.fillRect(VIEW_W - 16, 8, 3, 9);
+    ctx.fillRect(VIEW_W - 11, 8, 3, 9);
+
+    if (run.endTransition) {
+      const tr = run.endTransition;
+      const isDead = tr.kind === 'gameover';
+      const pDeath = players[0] && players[0].deathReason;
+      const titleTxt = isDead
+        ? L('FALLEN IN THE DEEP!', 'LANGESID SÜGAVIKUS!')
+        : (tr.kind === 'victory'
+          ? L('VICTORY! 3 SEAS CONQUERED!', 'VÕIT! 3 MERD ALISTATUD!')
+          : (tr.kind === 'levelclear'
+            ? L(`LEVEL ${level.index + 1}/3 CLEAR!`, `TASE ${level.index + 1}/3 LÄBITUD!`)
+            : (tr.kind === 'bossdraft'
+              ? L('BOSS DEFEATED!', 'BOSS ALISTATUD!')
+              : L(`STAGE ${(run.stageIndex || 0) + 1}/${stages.length} CLEAR!`, `ETAPP ${(run.stageIndex || 0) + 1}/${stages.length} LÄBITUD!`))));
+      const subTxt = isDead
+        ? (pDeath || L('YOU WERE EATEN!', 'SIND SÖÖDI ÄRA!'))
+        : (tr.kind === 'stageclear'
+          ? L(`${zoneName(zone)} COMPLETE`, `${zoneName(zone)} LÄBITUD`)
+          : L(`${lvlBoss(level)} DEFEATED!`, `${lvlBoss(level)} ALISTATUD!`));
+      drawPanel(82, 38, 316, 38, PALETTE.BLACK, isDead ? PALETTE.CORAL : PALETTE.SWE_GOLD, isDead ? PALETTE.LAT_CARMINE : PALETTE.BLUE);
+      drawPixelText(ctx, titleTxt, 240, 46, 1, isDead ? PALETTE.CORAL : PALETTE.SWE_GOLD, 'center');
+      drawPixelText(ctx, subTxt, 240, 61, 1, PALETTE.WHITE, 'center');
+    } else if (run.bannerTimer > 0) {
       drawPanel(82, 40, 316, 44, PALETTE.BLACK, PALETTE.WHITE, PALETTE.BLUE);
       drawPixelText(ctx, L(`LVL ${level.index + 1}/3 - STAGE ${(run.stageIndex || 0) + 1}/${stages.length}: ${zoneName(zone)}`, `TASE ${level.index + 1}/3 - ETAPP ${(run.stageIndex || 0) + 1}/${stages.length}: ${zoneName(zone)}`), 240, 46, 1, PALETTE.WHITE, 'center');
       drawPixelText(ctx, `${zoneSub(zone)} (${zone.depth})`, 240, 58, 1, PALETTE.ICE_BLUE, 'center');
@@ -4537,6 +4997,13 @@
     }
 
     const achDone = getUnlockedCount(saveData.achievements);
+    const canResume = hasSavedRun();
+    const resumeLbl = canResume
+      ? L(
+        `CONTINUE RUN (L${(savedRunSummary.levelIndex || 0) + 1} S${(savedRunSummary.stageIndex || 0) + 1})`,
+        `JÄTKA MÄNGU (T${(savedRunSummary.levelIndex || 0) + 1} E${(savedRunSummary.stageIndex || 0) + 1})`
+      )
+      : '';
 
     if (isMobileUI) {
       drawPanel(8, 6, VIEW_W - 16, 44, PALETTE.BLACK, PALETTE.WHITE, PALETTE.BLUE);
@@ -4545,23 +5012,33 @@
       drawPixelText(ctx, L('FISH GAME', 'KALAMÄNG'), VIEW_W / 2, 12, 2, PALETTE.WHITE, 'center', PALETTE.BLUE);
       drawPixelText(ctx, L('BALTIC -> NORTH SEA -> ATLANTIC!', 'LÄÄNEMERI -> PÕHJAMERI -> ATLANDI!'), VIEW_W / 2, 34, 1, PALETTE.ICE_BLUE, 'center');
 
+      if (canResume) {
+        drawPanel(8, 54, VIEW_W - 16, 28, PALETTE.BLUE, PALETTE.SWE_GOLD, PALETTE.DARK_NAVY);
+        drawPixelText(ctx, resumeLbl, VIEW_W / 2, 65, 1, PALETTE.WHITE, 'center');
+        registerBtn(8, 54, VIEW_W - 16, 28, () => {
+          if (resumeSavedRun()) window.audio.sfxSelect();
+        });
+      }
+
       const mobItems = [
-        { label: L('PLAY', 'MÄNGI'), action: () => { state = 'lobby'; window.audio.sfxSelect(); } },
+        { label: canResume ? L('NEW GAME', 'UUS MÄNG') : L('PLAY', 'MÄNGI'), action: () => { state = 'lobby'; window.audio.sfxSelect(); } },
         { label: L('SHRINE', 'PÜHAMU'), action: () => { shrinePage = 0; state = 'shrine'; window.audio.sfxSelect(); } },
         { label: L('CODEX', 'KALAD'), action: () => { codexPage = 0; state = 'codex'; window.audio.sfxSelect(); } },
         { label: L(`ACHIEV. ${achDone}/${ACHIEVEMENTS.length}`, `SAAVUT. ${achDone}/${ACHIEVEMENTS.length}`), action: () => { achPage = 0; state = 'achievements'; window.audio.sfxSelect(); } }
       ];
 
-      const areaY = 56;
+      const areaY = canResume ? 86 : 56;
       const colW = Math.floor((VIEW_W - 22) / 2);
-      const rowH = 42;
+      const rowH = canResume ? 30 : 42;
+      const rowGap = canResume ? 4 : 6;
       mobItems.forEach((it, idx) => {
         const col = idx % 2;
         const row = Math.floor(idx / 2);
         const bx = 8 + col * (colW + 6);
-        const by = areaY + row * (rowH + 6);
-        drawPanel(bx, by, colW, rowH, idx === 0 ? PALETTE.BLUE : PALETTE.ABYSS, idx === 0 ? PALETTE.WHITE : PALETTE.BLUE, PALETTE.DARK_NAVY);
-        drawPixelText(ctx, it.label, bx + colW / 2, by + 17, 1, idx === 3 ? PALETTE.SWE_GOLD : PALETTE.WHITE, 'center');
+        const by = areaY + row * (rowH + rowGap);
+        const isPrimary = !canResume && idx === 0;
+        drawPanel(bx, by, colW, rowH, isPrimary ? PALETTE.BLUE : PALETTE.ABYSS, isPrimary ? PALETTE.WHITE : PALETTE.BLUE, PALETTE.DARK_NAVY);
+        drawPixelText(ctx, it.label, bx + colW / 2, by + Math.round((rowH - 7) / 2), 1, idx === 3 ? PALETTE.SWE_GOLD : PALETTE.WHITE, 'center');
         registerBtn(bx, by, colW, rowH, it.action);
       });
 
@@ -4595,25 +5072,39 @@
     drawPixelText(ctx, L('BALTIC SEA -> NORTH SEA -> ATLANTIC OCEAN', 'LÄÄNEMERI -> PÕHJAMERI -> ATLANDI OOKEAN'), VIEW_W / 2, 50, 1, PALETTE.ICE_BLUE, 'center');
     drawPixelText(ctx, L('EAT FISH * UNLOCK SPECIES & COLORS * BEAT BOSSES!', 'SÖÖ KALU * AVA LIIKE & VÄRVE * ALISTA BOSSID!'), VIEW_W / 2, 64, 1, PALETTE.SWE_GOLD, 'center');
 
-    const items = [
-      { label: L('PLAY GAME', 'SUKELDU MÄNGIMA'), action: () => { state = 'lobby'; window.audio.sfxSelect(); } },
+    const items = [];
+    if (canResume) {
+      items.push({
+        label: resumeLbl,
+        isResume: true,
+        action: () => { if (resumeSavedRun()) window.audio.sfxSelect(); }
+      });
+    }
+    items.push(
+      { label: canResume ? L('NEW GAME', 'UUS MÄNG') : L('PLAY GAME', 'SUKELDU MÄNGIMA'), action: () => { state = 'lobby'; window.audio.sfxSelect(); } },
       { label: L(`PEARL SHRINE [${saveData.pearls} PEARLS]`, `HÕBEVALGE PÜHAMU [${saveData.pearls} PÄRLIT]`), action: () => { state = 'shrine'; window.audio.sfxSelect(); } },
       { label: L('SEA SPECIES CODEX', 'MERELIIKIDE KOGU'), action: () => { codexPage = 0; state = 'codex'; window.audio.sfxSelect(); } },
-      { label: L(`ACHIEVEMENTS [${achDone}/${ACHIEVEMENTS.length}]`, `SAAVUTUSED [${achDone}/${ACHIEVEMENTS.length}]`), action: () => { achPage = 0; state = 'achievements'; window.audio.sfxSelect(); } }
-    ];
+      { label: L(`ACHIEVEMENTS [${achDone}/${ACHIEVEMENTS.length}]`, `SAAVUTUSED [${achDone}/${ACHIEVEMENTS.length}]`), isAch: true, action: () => { achPage = 0; state = 'achievements'; window.audio.sfxSelect(); } }
+    );
 
+    if (titleCursor >= items.length) titleCursor = 0;
     if (consumeKey('ArrowUp', 'KeyW')) { titleCursor = (titleCursor + items.length - 1) % items.length; window.audio.sfxClick(); }
     if (consumeKey('ArrowDown', 'KeyS')) { titleCursor = (titleCursor + 1) % items.length; window.audio.sfxClick(); }
     if (consumeKey('Enter', 'Space')) { items[titleCursor].action(); }
 
+    const startY = canResume ? 88 : 92;
+    const stepY = canResume ? 26 : 31;
+    const bw = canResume ? 276 : 260;
+    const bx = Math.round((VIEW_W - bw) / 2);
+    const bh = canResume ? 22 : 25;
+
     items.forEach((it, idx) => {
-      const bx = 110;
-      const by = 92 + idx * 31;
-      const bw = 260;
-      const bh = 25;
+      const by = startY + idx * stepY;
       const sel = idx === titleCursor;
-      drawPanel(bx, by, bw, bh, sel ? PALETTE.BLUE : PALETTE.ABYSS, sel ? PALETTE.WHITE : PALETTE.BLUE, PALETTE.BLACK);
-      drawPixelText(ctx, sel ? `> ${it.label} <` : it.label, VIEW_W / 2, by + 9, 1, (idx === 3 && !sel) ? PALETTE.SWE_GOLD : PALETTE.WHITE, 'center');
+      const borderCol = sel ? PALETTE.WHITE : (it.isResume ? PALETTE.SWE_GOLD : PALETTE.BLUE);
+      const textCol = sel ? PALETTE.WHITE : ((it.isAch || it.isResume) ? PALETTE.SWE_GOLD : PALETTE.WHITE);
+      drawPanel(bx, by, bw, bh, sel ? PALETTE.BLUE : PALETTE.ABYSS, borderCol, PALETTE.BLACK);
+      drawPixelText(ctx, sel ? `> ${it.label} <` : it.label, VIEW_W / 2, by + Math.round((bh - 7) / 2), 1, textCol, 'center');
       registerBtn(bx, by, bw, bh, () => {
         titleCursor = idx;
         it.action();
@@ -4998,6 +5489,7 @@
         window.audio.sfxClick();
       } else {
         const keepLang = saveData.lang;
+        clearActiveRun();
         localStorage.removeItem(SAVE_KEY);
         localStorage.removeItem(LEGACY_SAVE_KEY);
         saveData = loadSave();
@@ -5264,7 +5756,7 @@
     const th = 30;
     const tx = Math.round((VIEW_W - tw) / 2);
     const ty = isMobileUI
-      ? (state === 'playing' && run.bannerTimer > 0 ? 72 : 28)
+      ? (state === 'playing' && (run.bannerTimer > 0 || run.endTransition) ? 72 : 28)
       : (state === 'playing' ? (VIEW_H - th - 10) : 6);
 
     drawPanel(tx, ty, tw, th, PALETTE.BLACK, t.color || PALETTE.SWE_GOLD, PALETTE.BLUE);
@@ -5548,7 +6040,7 @@
 
     renderToast();
 
-    if (mouse.clicked && state !== 'playing') {
+    if (mouse.clicked && (state !== 'playing' || isPaused)) {
       for (const btn of uiButtons) {
         if (pointInRect(mouse.x, mouse.y, btn)) {
           mouse.clicked = false;
