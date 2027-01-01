@@ -14,7 +14,7 @@
   const SAVE_KEY = 'kalamang_save_v1';
   const LEGACY_SAVE_KEY = 'laanemeri_baltic_roguelite_v2';
   const RUN_SAVE_KEY = 'kalamang_active_run_v1';
-  const GAME_VERSION = 'V0.6.1';
+  const GAME_VERSION = 'V0.6.2';
 
   // Safe GA4 Cookieless Event Helper (no-op if offline or blocked by ad blockers)
   function track(eventName, params = {}) {
@@ -27,6 +27,23 @@
 
   // Spoiler-free bilingual Patch Notes (beta versioning, newest first)
   const PATCH_NOTES = [
+    {
+      version: 'V0.6.2',
+      title: 'CLEANER MOBILE MENU & PLAY LOBBY',
+      etTitle: 'SELGE MOBIILIMENÜÜ & MÄNGUVALIK',
+      items: [
+        'CLEAN MOBILE TITLE WITH BIG PLAY BTN',
+        'ONLINE (2-4P) MOVED UNDER PLAY LOBBY',
+        'CHOOSE FISH ONCE IN LOBBY FOR ALL MODES',
+        'STREAMLINED HOST / JOIN ONLINE FLOW'
+      ],
+      etItems: [
+        'PUHTAM MOBIILIMENÜÜ SUURE MÄNGINUPUGA',
+        'VÕRGUMÄNG (2-4M) NÜÜD MÄNGI ALL',
+        'KALA VALIK TOIMUB ÜHES KOHAS FUOJEES',
+        'LIHTSAM RUUMI LOOMISE JA LIITUMISE VOOG'
+      ]
+    },
     {
       version: 'V0.6.1',
       title: 'BOSS GROWTH & SIZE CAP BALANCE',
@@ -6145,38 +6162,53 @@
       drawPixelText(ctx, L('FISH GAME', 'KALAMÄNG'), VIEW_W / 2, 12, 2, PALETTE.WHITE, 'center', PALETTE.BLUE);
       drawPixelText(ctx, L('BALTIC -> NORTH SEA -> ATLANTIC!', 'LÄÄNEMERI -> PÕHJAMERI -> ATLANDI!'), VIEW_W / 2, 34, 1, PALETTE.ICE_BLUE, 'center');
 
+      const openPlayLobby = () => {
+        lobbyReturn = 'title';
+        lobbyFocus = 0;
+        lobbyBtn = 1;
+        state = 'lobby';
+        window.audio.sfxSelect();
+      };
+
       if (canResume) {
-        drawPanel(8, 54, VIEW_W - 16, 28, PALETTE.BLUE, PALETTE.SWE_GOLD, PALETTE.DARK_NAVY);
-        drawPixelText(ctx, resumeLbl, VIEW_W / 2, 65, 1, PALETTE.WHITE, 'center');
-        registerBtn(8, 54, VIEW_W - 16, 28, () => {
+        const contW = Math.floor((VIEW_W - 22) * 0.65);
+        const playW = VIEW_W - 22 - contW;
+        drawPanel(8, 54, contW, 28, PALETTE.BLUE, PALETTE.SWE_GOLD, PALETTE.DARK_NAVY);
+        drawPixelText(ctx, resumeLbl, 8 + contW / 2, 65, 1, PALETTE.WHITE, 'center');
+        registerBtn(8, 54, contW, 28, () => {
           if (resumeSavedRun()) window.audio.sfxSelect();
         });
+
+        drawPanel(14 + contW, 54, playW, 28, PALETTE.DARK_NAVY, PALETTE.WHITE, PALETTE.BLUE);
+        drawPixelText(ctx, L('PLAY', 'MÄNGI'), 14 + contW + playW / 2, 65, 1, PALETTE.SWE_GOLD, 'center');
+        registerBtn(14 + contW, 54, playW, 28, openPlayLobby);
+      } else {
+        drawPanel(8, 54, VIEW_W - 16, 30, PALETTE.BLUE, PALETTE.WHITE, PALETTE.DARK_NAVY);
+        drawPixelText(ctx, L('PLAY', 'MÄNGI'), VIEW_W / 2, 62, 2, PALETTE.WHITE, 'center', PALETTE.DARK_NAVY);
+        registerBtn(8, 54, VIEW_W - 16, 30, openPlayLobby);
       }
 
       const cloud = typeof window !== 'undefined' ? window.__fishCloud : null;
       const cloudOn = !!(cloud && cloud.isSignedIn());
       const mobItems = [
-        { label: canResume ? L('NEW GAME', 'UUS MÄNG') : L('PLAY', 'MÄNGI'), action: () => { lobbyReturn = 'title'; state = 'lobby'; window.audio.sfxSelect(); } },
-        { label: L('ONLINE', 'VÕRK'), gold: true, action: () => { mpCursor = 0; state = 'mp_lobby'; window.audio.sfxSelect(); } },
         { label: L('SHRINE', 'PÜHAMU'), action: () => { shrinePage = 0; state = 'shrine'; window.audio.sfxSelect(); } },
         { label: L('CODEX', 'KALAD'), action: () => { codexPage = 0; state = 'codex'; window.audio.sfxSelect(); } },
-        { label: L(`ACH ${achDone}/${ACHIEVEMENTS.length}`, `SAAV ${achDone}/${ACHIEVEMENTS.length}`), gold: true, action: () => { achPage = 0; state = 'achievements'; window.audio.sfxSelect(); } },
-        { label: cloudOn ? 'TOP10*' : 'TOP 10', gold: true, action: openLeaderboardScreen }
+        { label: L(`ACHIEV. ${achDone}/${ACHIEVEMENTS.length}`, `SAAVUT. ${achDone}/${ACHIEVEMENTS.length}`), gold: true, action: () => { achPage = 0; state = 'achievements'; window.audio.sfxSelect(); } },
+        { label: cloudOn ? L('TOP 10 *', 'EDETABEL*') : L('TOP 10', 'EDETABEL'), gold: true, action: openLeaderboardScreen }
       ];
 
-      const areaY = canResume ? 86 : 56;
-      const cols = 3;
-      const colGap = 5;
-      const colW = Math.floor((VIEW_W - 16 - colGap * (cols - 1)) / cols);
-      const rowH = canResume ? 30 : 42;
-      const rowGap = canResume ? 4 : 6;
+      const areaY = canResume ? 87 : 89;
+      const cols = 2;
+      const colGap = 6;
+      const colW = Math.floor((VIEW_W - 16 - colGap) / cols);
+      const rowH = canResume ? 29 : 28;
+      const rowGap = 6;
       mobItems.forEach((it, idx) => {
         const col = idx % cols;
         const row = Math.floor(idx / cols);
         const bx = 8 + col * (colW + colGap);
         const by = areaY + row * (rowH + rowGap);
-        const isPrimary = !canResume && idx === 0;
-        drawPanel(bx, by, colW, rowH, isPrimary ? PALETTE.BLUE : PALETTE.ABYSS, isPrimary ? PALETTE.WHITE : PALETTE.BLUE, PALETTE.DARK_NAVY);
+        drawPanel(bx, by, colW, rowH, PALETTE.ABYSS, PALETTE.BLUE, PALETTE.DARK_NAVY);
         drawPixelText(ctx, it.label, bx + colW / 2, by + Math.round((rowH - 7) / 2), 1, it.gold ? PALETTE.SWE_GOLD : PALETTE.WHITE, 'center');
         registerBtn(bx, by, colW, rowH, it.action);
       });
@@ -6224,8 +6256,7 @@
       });
     }
     items.push(
-      { label: canResume ? L('NEW GAME', 'UUS MÄNG') : L('PLAY GAME', 'SUKELDU MÄNGIMA'), action: () => { lobbyReturn = 'title'; lobbyFocus = 0; lobbyBtn = 1; state = 'lobby'; window.audio.sfxSelect(); } },
-      { label: L('ONLINE MULTIPLAYER (2-4P)', 'VÕRGUMÄNG (2-4 MÄNGIJAT)'), isMp: true, action: () => { mpCursor = 0; state = 'mp_lobby'; window.audio.sfxSelect(); } },
+      { label: canResume ? L('NEW GAME / ONLINE', 'UUS MÄNG / VÕRK') : L('PLAY GAME', 'SUKELDU MÄNGIMA'), action: () => { lobbyReturn = 'title'; lobbyFocus = 0; lobbyBtn = 1; state = 'lobby'; window.audio.sfxSelect(); } },
       { label: L(`PEARL SHRINE [${saveData.pearls} PEARLS]`, `HÕBEVALGE PÜHAMU [${saveData.pearls} PÄRLIT]`), action: () => { state = 'shrine'; window.audio.sfxSelect(); } },
       { label: L('SEA SPECIES CODEX', 'MERELIIKIDE KOGU'), action: () => { codexPage = 0; codexCursor = 2; state = 'codex'; window.audio.sfxSelect(); } },
       { label: L(`ACHIEVEMENTS [${achDone}/${ACHIEVEMENTS.length}]`, `SAAVUTUSED [${achDone}/${ACHIEVEMENTS.length}]`), isAch: true, action: () => { achPage = 0; achCursor = 1; state = 'achievements'; window.audio.sfxSelect(); } }
@@ -6330,11 +6361,11 @@
     drawPixelText(ctx, L('BALTIC SEA -> NORTH SEA -> ATLANTIC OCEAN', 'LÄÄNEMERI -> PÕHJAMERI -> ATLANDI OOKEAN'), VIEW_W / 2, 50, 1, PALETTE.ICE_BLUE, 'center');
     drawPixelText(ctx, L('EAT FISH * UNLOCK SPECIES & COLORS * BEAT BOSSES!', 'SÖÖ KALU * AVA LIIKE & VÄRVE * ALISTA BOSSID!'), VIEW_W / 2, 64, 1, PALETTE.SWE_GOLD, 'center');
 
-    const startY = canResume ? 86 : 89;
-    const stepY = canResume ? 22 : 26;
-    const bw = canResume ? 280 : 272;
+    const startY = canResume ? 88 : 92;
+    const stepY = canResume ? 26 : 31;
+    const bw = canResume ? 276 : 260;
     const bx = Math.round((VIEW_W - bw) / 2);
-    const bh = canResume ? 19 : 22;
+    const bh = canResume ? 22 : 25;
 
     items.forEach((it, idx) => {
       const by = startY + idx * stepY;
@@ -6412,6 +6443,19 @@
       }
       startNewRun();
     };
+    const tryOnlineFromLobby = () => {
+      if (!canStart) {
+        window.audio.sfxHurt();
+        return;
+      }
+      saveData.selectedFish = spec.id;
+      saveData.selectedPalette = pal.id;
+      writeSave();
+      mpCursor = 0;
+      lobbyReturn = 'title';
+      state = 'mp_lobby';
+      window.audio.sfxSelect();
+    };
     const exitLobby = () => {
       const dest = lobbyReturn || 'title';
       lobbyReturn = 'title';
@@ -6484,32 +6528,53 @@
       drawPixelText(ctx, `${spdTxt} ${jawTxt}`, infoCX, palBtnY + 32, 1, PALETTE.ICE_BLUE, 'center');
 
       const botY = VIEW_H - 30;
-      drawPanel(6, botY, 70, 25, PALETTE.BLACK, PALETTE.BLUE, PALETTE.BLACK);
-      drawPixelText(ctx, L('BACK', 'TAGASI'), 41, botY + 9, 1, PALETTE.WHITE, 'center');
-      registerBtn(6, botY, 70, 25, exitLobby);
+      if (lobbyReturn === 'mp_lobby') {
+        drawPanel(6, botY, 70, 25, PALETTE.BLACK, PALETTE.BLUE, PALETTE.BLACK);
+        drawPixelText(ctx, L('BACK', 'TAGASI'), 41, botY + 9, 1, PALETTE.WHITE, 'center');
+        registerBtn(6, botY, 70, 25, exitLobby);
 
-      drawPanel(82, botY, VIEW_W - 88, 25, canStart ? PALETTE.BLUE : PALETTE.DARK_NAVY, canStart ? PALETTE.WHITE : PALETTE.DEEP_BLUE, PALETTE.BLACK);
-      const diveLblMob = lobbyReturn === 'mp_lobby' ? L('CONFIRM', 'KINNITA') : L('DIVE!', 'SUKELDU!');
-      drawPixelText(ctx, canStart ? diveLblMob : L('LOCKED!', 'LUKUS!'), 82 + (VIEW_W - 88) / 2, botY + 5, 2, canStart ? PALETTE.WHITE : PALETTE.SILVER, 'center');
-      registerBtn(82, botY, VIEW_W - 88, 25, tryDive);
+        drawPanel(82, botY, VIEW_W - 88, 25, canStart ? PALETTE.BLUE : PALETTE.DARK_NAVY, canStart ? PALETTE.WHITE : PALETTE.DEEP_BLUE, PALETTE.BLACK);
+        drawPixelText(ctx, canStart ? L('CONFIRM', 'KINNITA') : L('LOCKED!', 'LUKUS!'), 82 + (VIEW_W - 88) / 2, botY + 5, 2, canStart ? PALETTE.WHITE : PALETTE.SILVER, 'center');
+        registerBtn(82, botY, VIEW_W - 88, 25, tryDive);
+      } else {
+        const backW = 54;
+        const remW = VIEW_W - 12 - backW - 8;
+        const soloW = Math.floor(remW * 0.52);
+        const onlW = remW - soloW;
+        drawPanel(6, botY, backW, 25, PALETTE.BLACK, PALETTE.BLUE, PALETTE.BLACK);
+        drawPixelText(ctx, L('BACK', 'TAGASI'), 6 + backW / 2, botY + 9, 1, PALETTE.WHITE, 'center');
+        registerBtn(6, botY, backW, 25, exitLobby);
+
+        const soloX = 10 + backW;
+        drawPanel(soloX, botY, soloW, 25, canStart ? PALETTE.BLUE : PALETTE.DARK_NAVY, canStart ? PALETTE.WHITE : PALETTE.DEEP_BLUE, PALETTE.BLACK);
+        drawPixelText(ctx, canStart ? L('SOLO DIVE!', 'ÜKSIK!') : L('LOCKED!', 'LUKUS!'), soloX + soloW / 2, botY + 9, 1, canStart ? PALETTE.WHITE : PALETTE.SILVER, 'center');
+        registerBtn(soloX, botY, soloW, 25, tryDive);
+
+        const onlX = soloX + soloW + 4;
+        drawPanel(onlX, botY, onlW, 25, canStart ? PALETTE.DARK_NAVY : PALETTE.BLACK, canStart ? PALETTE.SWE_GOLD : PALETTE.DEEP_BLUE, PALETTE.BLACK);
+        drawPixelText(ctx, L('ONLINE 2-4P', 'VÕRK 2-4M'), onlX + onlW / 2, botY + 9, 1, canStart ? PALETTE.SWE_GOLD : PALETTE.SILVER, 'center');
+        registerBtn(onlX, botY, onlW, 25, tryOnlineFromLobby);
+      }
       return;
     }
 
-    // Desktop single-player lobby (full arrow-key navigation: Fish -> Palette -> Mouse -> Back/Dive)
+    // Desktop lobby (full arrow-key navigation: Fish -> Palette -> Mouse -> Back / Solo Dive / Online 2-4P)
+    const botBtnCount = lobbyReturn === 'mp_lobby' ? 2 : 3;
+    if (lobbyBtn >= botBtnCount) lobbyBtn = 1;
     if (consumeKey('ArrowUp', 'KeyW')) { lobbyFocus = (lobbyFocus + 3) % 4; window.audio.sfxClick(); }
     if (consumeKey('ArrowDown', 'KeyS')) { lobbyFocus = (lobbyFocus + 1) % 4; window.audio.sfxClick(); }
     if (consumeKey('ArrowLeft', 'KeyA')) {
       if (lobbyFocus === 0) selectedFishIdx = (selectedFishIdx + PLAYABLE_SPECIES.length - 1) % PLAYABLE_SPECIES.length;
       else if (lobbyFocus === 1) selectedPaletteIdx = (selectedPaletteIdx + FISH_PALETTES.length - 1) % FISH_PALETTES.length;
       else if (lobbyFocus === 2) mouseControl = !mouseControl;
-      else lobbyBtn = 1 - lobbyBtn;
+      else lobbyBtn = (lobbyBtn + botBtnCount - 1) % botBtnCount;
       window.audio.sfxClick();
     }
     if (consumeKey('ArrowRight', 'KeyD')) {
       if (lobbyFocus === 0) selectedFishIdx = (selectedFishIdx + 1) % PLAYABLE_SPECIES.length;
       else if (lobbyFocus === 1) selectedPaletteIdx = (selectedPaletteIdx + 1) % FISH_PALETTES.length;
       else if (lobbyFocus === 2) mouseControl = !mouseControl;
-      else lobbyBtn = 1 - lobbyBtn;
+      else lobbyBtn = (lobbyBtn + 1) % botBtnCount;
       window.audio.sfxClick();
     }
     if (consumeKey('KeyT')) { mouseControl = !mouseControl; window.audio.sfxClick(); }
@@ -6517,6 +6582,7 @@
     if (consumeKey('Space', 'Enter')) {
       if (lobbyFocus === 2) { mouseControl = !mouseControl; window.audio.sfxClick(); }
       else if (lobbyFocus === 3 && lobbyBtn === 0) { exitLobby(); return; }
+      else if (lobbyFocus === 3 && lobbyBtn === 2 && lobbyReturn !== 'mp_lobby') { tryOnlineFromLobby(); return; }
       else { tryDive(); return; }
     }
 
@@ -6609,16 +6675,28 @@
 
     const backBtnSel = lobbyFocus === 3 && lobbyBtn === 0;
     const diveBtnSel = lobbyFocus === 3 && lobbyBtn === 1;
-    drawPanel(14, 233, 118, 27, backBtnSel ? PALETTE.BLUE : PALETTE.BLACK, backBtnSel ? PALETTE.SWE_GOLD : PALETTE.BLUE, PALETTE.BLACK);
-    drawPixelText(ctx, L('[ESC] BACK', '[ESC] TAGASI'), 73, 243, 1, PALETTE.WHITE, 'center');
-    registerBtn(14, 233, 118, 27, exitLobby);
+    const onlBtnSel = lobbyFocus === 3 && lobbyBtn === 2;
+    if (lobbyReturn === 'mp_lobby') {
+      drawPanel(14, 233, 118, 27, backBtnSel ? PALETTE.BLUE : PALETTE.BLACK, backBtnSel ? PALETTE.SWE_GOLD : PALETTE.BLUE, PALETTE.BLACK);
+      drawPixelText(ctx, L('[ESC] BACK', '[ESC] TAGASI'), 73, 243, 1, PALETTE.WHITE, 'center');
+      registerBtn(14, 233, 118, 27, exitLobby);
 
-    drawPanel(144, 233, 322, 27, canStart ? PALETTE.BLUE : PALETTE.DARK_NAVY, diveBtnSel ? PALETTE.SWE_GOLD : (canStart ? PALETTE.WHITE : PALETTE.DEEP_BLUE), PALETTE.BLACK);
-    const deskDiveLbl = lobbyReturn === 'mp_lobby'
-      ? L('[SPACE / ENTER] CONFIRM FISH!', '[TÜHIK / ENTER] KINNITA KALA!')
-      : L('[SPACE / ENTER] DIVE IN!', '[TÜHIK / ENTER] SUKELDU MÄNGIMA!');
-    drawPixelText(ctx, canStart ? deskDiveLbl : L('SELECT AN UNLOCKED FISH & PALETTE!', 'VALI AVATUD KALA JA VÄRVIPALETT!'), 305, 243, 1, canStart ? PALETTE.WHITE : PALETTE.CORAL, 'center');
-    registerBtn(144, 233, 322, 27, tryDive);
+      drawPanel(144, 233, 322, 27, canStart ? PALETTE.BLUE : PALETTE.DARK_NAVY, diveBtnSel ? PALETTE.SWE_GOLD : (canStart ? PALETTE.WHITE : PALETTE.DEEP_BLUE), PALETTE.BLACK);
+      drawPixelText(ctx, canStart ? L('[SPACE / ENTER] CONFIRM FISH!', '[TÜHIK / ENTER] KINNITA KALA!') : L('SELECT AN UNLOCKED FISH & PALETTE!', 'VALI AVATUD KALA JA VÄRVIPALETT!'), 305, 243, 1, canStart ? PALETTE.WHITE : PALETTE.CORAL, 'center');
+      registerBtn(144, 233, 322, 27, tryDive);
+    } else {
+      drawPanel(14, 233, 102, 27, backBtnSel ? PALETTE.BLUE : PALETTE.BLACK, backBtnSel ? PALETTE.SWE_GOLD : PALETTE.BLUE, PALETTE.BLACK);
+      drawPixelText(ctx, L('[ESC] BACK', '[ESC] TAGASI'), 65, 243, 1, PALETTE.WHITE, 'center');
+      registerBtn(14, 233, 102, 27, exitLobby);
+
+      drawPanel(122, 233, 194, 27, canStart ? PALETTE.BLUE : PALETTE.DARK_NAVY, diveBtnSel ? PALETTE.SWE_GOLD : (canStart ? PALETTE.WHITE : PALETTE.DEEP_BLUE), PALETTE.BLACK);
+      drawPixelText(ctx, canStart ? L('[ENTER] SOLO DIVE!', '[ENTER] ÜKSIKMÄNG!') : L('LOCKED FISH / COLOR!', 'LUKUS KALA / VÄRV!'), 219, 243, 1, canStart ? PALETTE.WHITE : PALETTE.CORAL, 'center');
+      registerBtn(122, 233, 194, 27, tryDive);
+
+      drawPanel(322, 233, 144, 27, onlBtnSel ? PALETTE.BLUE : (canStart ? PALETTE.DARK_NAVY : PALETTE.BLACK), onlBtnSel ? PALETTE.WHITE : (canStart ? PALETTE.SWE_GOLD : PALETTE.DEEP_BLUE), PALETTE.BLACK);
+      drawPixelText(ctx, L('ONLINE (2-4P)', 'VÕRK (2-4M)'), 394, 243, 1, canStart ? PALETTE.SWE_GOLD : PALETTE.SILVER, 'center');
+      registerBtn(322, 233, 144, 27, tryOnlineFromLobby);
+    }
   }
 
   // Hõbevalge Pühamu — Püsivad uuendused (100% eesti keeles)
@@ -7113,8 +7191,13 @@
     };
 
     const doLeave = () => {
-      if (mp && st.active) mp.leaveRoom();
-      state = 'title';
+      if (mp && st.active) {
+        mp.leaveRoom();
+        state = 'title';
+      } else {
+        lobbyReturn = 'title';
+        state = 'lobby';
+      }
       window.audio.sfxClick();
     };
 
@@ -7127,13 +7210,12 @@
       return L('CONNECTION ERROR', 'ÜHENDUSE VIGA');
     };
 
-    // Sub-view A: Not yet in a room (Host or Join)
+    // Sub-view A: Not yet in a room (Host or Join — fish selection lives in the Lobby!)
     if (!st.active) {
       const actions = [
         { label: L('HOST NEW ROOM (2-4P)', 'LOO UUS RUUM (2-4M)'), primary: true, fn: doHost },
         { label: L('JOIN WITH 4-LETTER CODE', 'LIITU 4-TÄHELISE KOODIGA'), fn: doJoinPrompt },
-        { label: L('CHOOSE FISH & COLOR', 'VALI KALA JA VÄRV'), fn: doFishPicker },
-        { label: L('[ESC] BACK TO MENU', '[ESC] TAGASI MENÜÜSSE'), fn: doLeave }
+        { label: L('[ESC] BACK TO LOBBY', '[ESC] TAGASI VALIKUSSE'), fn: doLeave }
       ];
       if (!isMobileUI) {
         if (consumeKey('ArrowUp', 'KeyW')) { mpCursor = (mpCursor + actions.length - 1) % actions.length; window.audio.sfxClick(); }
@@ -7148,13 +7230,13 @@
         if (st.error) {
           drawPixelText(ctx, mpErrorText(st.error), VIEW_W / 2, 31, 1, PALETTE.CORAL, 'center');
         }
-        const startY = st.error ? 42 : 34;
-        const stepY = 34;
+        const startY = st.error ? 44 : 38;
+        const stepY = 42;
         actions.forEach((a, idx) => {
           const by = startY + idx * stepY;
-          drawPanel(12, by, VIEW_W - 24, 28, a.primary ? PALETTE.BLUE : PALETTE.DARK_NAVY, a.primary ? PALETTE.SWE_GOLD : PALETTE.BLUE, PALETTE.BLACK);
-          drawPixelText(ctx, a.label, VIEW_W / 2, by + 10, 1, PALETTE.WHITE, 'center');
-          registerBtn(12, by, VIEW_W - 24, 28, a.fn);
+          drawPanel(12, by, VIEW_W - 24, 34, a.primary ? PALETTE.BLUE : PALETTE.DARK_NAVY, a.primary ? PALETTE.SWE_GOLD : PALETTE.BLUE, PALETTE.BLACK);
+          drawPixelText(ctx, a.label, VIEW_W / 2, by + 13, 1, PALETTE.WHITE, 'center');
+          registerBtn(12, by, VIEW_W - 24, 34, a.fn);
         });
         return;
       }
@@ -7168,13 +7250,13 @@
         drawPixelText(ctx, mpErrorText(st.error), VIEW_W / 2, 57, 1, PALETTE.CORAL, 'center');
       }
 
-      const startY = st.error ? 78 : 66;
+      const startY = st.error ? 82 : 76;
       actions.forEach((a, idx) => {
-        const by = startY + idx * 38;
+        const by = startY + idx * 44;
         const sel = mpCursor === idx;
-        drawPanel(90, by, 300, 30, sel ? PALETTE.BLUE : (a.primary ? PALETTE.DARK_NAVY : PALETTE.ABYSS), sel ? PALETTE.WHITE : (a.primary ? PALETTE.SWE_GOLD : PALETTE.BLUE), PALETTE.BLACK);
-        drawPixelText(ctx, sel ? `> ${a.label} <` : a.label, VIEW_W / 2, by + 11, 1, sel ? PALETTE.WHITE : (a.primary ? PALETTE.SWE_GOLD : PALETTE.WHITE), 'center');
-        registerBtn(90, by, 300, 30, () => { mpCursor = idx; a.fn(); });
+        drawPanel(90, by, 300, 34, sel ? PALETTE.BLUE : (a.primary ? PALETTE.DARK_NAVY : PALETTE.ABYSS), sel ? PALETTE.WHITE : (a.primary ? PALETTE.SWE_GOLD : PALETTE.BLUE), PALETTE.BLACK);
+        drawPixelText(ctx, sel ? `> ${a.label} <` : a.label, VIEW_W / 2, by + 13, 1, sel ? PALETTE.WHITE : (a.primary ? PALETTE.SWE_GOLD : PALETTE.WHITE), 'center');
+        registerBtn(90, by, 300, 34, () => { mpCursor = idx; a.fn(); });
       });
 
       const prof = getLocalMPProfile();
