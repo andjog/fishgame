@@ -14,7 +14,7 @@
   const SAVE_KEY = 'kalamang_save_v1';
   const LEGACY_SAVE_KEY = 'laanemeri_baltic_roguelite_v2';
   const RUN_SAVE_KEY = 'kalamang_active_run_v1';
-  const GAME_VERSION = 'V0.6.3';
+  const GAME_VERSION = 'V0.7';
 
   // Safe GA4 Cookieless Event Helper (no-op if offline or blocked by ad blockers)
   function track(eventName, params = {}) {
@@ -27,6 +27,23 @@
 
   // Spoiler-free bilingual Patch Notes (beta versioning, newest first)
   const PATCH_NOTES = [
+    {
+      version: 'V0.7',
+      title: 'SYNC FIX, ENDLESS+, BALANCE & ACHIEV.',
+      etTitle: 'SÜNK, LÕPMATU+, TASAKAAL & SAAVUTUSED',
+      items: [
+        'LIVE CROSS-DEVICE CLOUD SYNC FIX',
+        'SINGLE-STAGE UNCAPPED ENDLESS DEEP+',
+        'ANTI-SNOWBALL STAGE GROWTH CURVE',
+        '2 NEW ACHIEVEMENTS (NO PEARL CLUTTER)'
+      ],
+      etItems: [
+        'PARANDATUD REAALAJAS PILVESÜNK',
+        'ÜHE ETAPI PIIRAMATU LÕPMATU SÜGAVIK+',
+        'TASAKAALUSTATUD ALGUSE KASVUKÕVER',
+        '2 UUT SAAVUTUST (ILMA PÄRLIBOONUSETA)'
+      ]
+    },
     {
       version: 'V0.6.3',
       title: 'UNIFIED DESKTOP MENU & BETA BANNER',
@@ -263,10 +280,10 @@
       id: 'startSize',
       en: 'START SIZE',
       est: 'ALUSKASV',
-      enShortDesc: '+7% START SIZE',
-      shortDesc: '+7% ALGSUURUS',
-      enDesc: '+7% BIGGER FISH AT RUN START',
-      desc: '+7% SUUREM KALA MÄNGU ALGUSES',
+      enShortDesc: '+5% START SIZE',
+      shortDesc: '+5% ALGSUURUS',
+      enDesc: '+5% BIGGER FISH AT RUN START',
+      desc: '+5% SUUREM KALA MÄNGU ALGUSES',
       maxLevel: 5,
       baseCost: 18,
       costMult: 1.85
@@ -1476,8 +1493,23 @@
       etName: 'ATLANDI VALITSEJA',
       desc: 'DEFEAT LEVEL 3 BOSS',
       etDesc: 'ALISTA 3. TASEME BOSS',
-      pearls: 25,
       check: (s) => !!(s.bossesDefeated && s.bossesDefeated.swordfish)
+    },
+    {
+      id: 'boss_swallow',
+      name: 'ONE-BITE TITAN',
+      etName: 'ÜHE AMPSUGA',
+      desc: 'SWALLOW ANY BOSS IN ONE BITE',
+      etDesc: 'NEELA ÜKSKÕIK MILLINE BOSS TERVELT',
+      check: (s) => (s.bossSwallows || 0) >= 1
+    },
+    {
+      id: 'all_fish',
+      name: 'MASTER OF SEAS',
+      etName: 'KALADE ISAND',
+      desc: 'UNLOCK ALL PLAYABLE FISH',
+      etDesc: 'AVA KÕIK MÄNGITAVAD KALAD',
+      check: (s) => PLAYABLE_SPECIES.every(ps => !!(s.unlockedFish && s.unlockedFish[ps.id]))
     }
   ];
 
@@ -1495,6 +1527,7 @@
       victories: 0,
       totalEaten: 0,
       totalTailBites: 0,
+      bossSwallows: 0,
       upgrades: {},
       discovered: { herring: true, sprat: true, mysid: true },
       seenBosses: {},
@@ -1507,6 +1540,7 @@
       selectedFish: 'herring',
       selectedPalette: 'natural',
       playerTag: null,
+      cloudRev: 0,
       updatedAt: 0
     };
     PERM_UPGRADES.forEach(u => { fallback.upgrades[u.id] = 0; });
@@ -1571,13 +1605,12 @@
       if (saveData.achievements[ach.id]) return;
       if (ach.check(saveData)) {
         saveData.achievements[ach.id] = true;
-        saveData.pearls += ach.pearls;
         changed = true;
         track('achievement_unlock', { achievement_id: ach.id });
         window.audio.sfxUnlock();
         pushToast({
           kind: 'ach',
-          title: L(`ACHIEVEMENT! +${ach.pearls} PEARLS`, `SAAVUTUS! +${ach.pearls} PÄRLIT`),
+          title: L('ACHIEVEMENT UNLOCKED!', 'SAAVUTUS AVATUD!'),
           sub: achName(ach),
           color: PALETTE.SWE_GOLD
         });
@@ -1637,6 +1670,15 @@
 
     writeSave();
     checkAchievements();
+  }
+
+  function changePearls(delta) {
+    if (!delta) return;
+    saveData.pearls = Math.max(0, (saveData.pearls || 0) + delta);
+    const cloud = typeof window !== 'undefined' ? window.__fishCloud : null;
+    if (cloud && typeof cloud.recordPearlDelta === 'function') {
+      cloud.recordPearlDelta(delta);
+    }
   }
 
   function writeSave(flushCloud = false) {
@@ -2344,7 +2386,7 @@
     const spec = PLAYABLE_SPECIES.find(s => s.id === fishId) || PLAYABLE_SPECIES[0];
     const skin = FISH_PALETTES.find(p => p.id === paletteId) || FISH_PALETTES[0];
     // Fair equal footing in PvP; Shrine upgrades apply in Co-op/Solo
-    const startSize = isPvP ? 12.0 : 12.0 * (1 + getUpgradeLevel('startSize') * 0.07);
+    const startSize = isPvP ? 12.0 : 12.0 * (1 + getUpgradeLevel('startSize') * 0.05);
     const maxHp = (isPvP ? 3 : (3 + getUpgradeLevel('maxHearts'))) + spec.hpBonus;
     const dashMaxCd = isPvP
       ? 1.55 * spec.dashCdMult
@@ -2611,7 +2653,7 @@
       const z = getCurrentZone();
       window.audio.setMode(msg.mode === 'pvp' ? 'sea' : (z.isBossWave ? 'boss' : 'sea'));
     } else if (msg.type === 'pearl') {
-      saveData.pearls += (msg.amount || 1);
+      changePearls(msg.amount || 1);
       writeSave();
       window.audio.sfxPearl();
     } else if (msg.type === 'sfx') {
@@ -2626,7 +2668,7 @@
     } else if (msg.type === 'results') {
       mpResults = msg.results || null;
       if (msg.bonusPearls > 0) {
-        saveData.pearls += msg.bonusPearls;
+        changePearls(msg.bonusPearls);
         writeSave(true);
       }
       state = 'mp_results';
@@ -2778,7 +2820,7 @@
   }
 
   function bankRawPearls(count) {
-    saveData.pearls += count;
+    changePearls(count);
     run.pearlsEarned = (run.pearlsEarned || 0) + count;
     writeSave();
     if (isMPHost()) {
@@ -3115,7 +3157,7 @@
     saveData.discovered[spec.id] = true;
     writeSave();
 
-    const baseSize = 12.0 * (1 + getUpgradeLevel('startSize') * 0.07);
+    const baseSize = 12.0 * (1 + getUpgradeLevel('startSize') * 0.05);
     run.maxSize = baseSize;
     ensureCloudBound();
     if (typeof window !== 'undefined' && window.__fishCloud && window.__fishCloud.isSignedIn()) {
@@ -3194,7 +3236,137 @@
     saveActiveRun();
   }
 
+  const ENDLESS_ZONE = {
+    id: 'endless_abyss',
+    stage: 0,
+    en: 'ENDLESS DEEP+',
+    est: 'LÕPMATU SÜGAVIK+',
+    enSub: 'NO SCALE CAP - RELENTLESS DANGER!',
+    sub: 'PIIRANGUTA OHT - JÄÄ ELLU!',
+    flagId: 'iceland',
+    depth: 'ABYSS',
+    quota: 999999,
+    danger: 5,
+    preyRatio: 0.42,
+    groves: 5,
+    wrecks: 4,
+    seamounts: 5,
+    jetstreams: 3,
+    eddies: 4,
+    predSpeedMult: 1.16,
+    maxApex: 5,
+    maxRelRatio: 1.95,
+    chaseLimit: 5.0,
+    pearlWaveMult: 2.20,
+    entryHeal: 0,
+    entryPearls: 0,
+    isBossWave: false,
+    topCol: '#041630',
+    midCol: '#020B1C',
+    botCol: '#000308',
+    currentX: 16,
+    next: []
+  };
+
+  function formatMMSS(sec) {
+    const s = Math.max(0, Math.floor(sec || 0));
+    const m = Math.floor(s / 60);
+    const r = s % 60;
+    return `${m}:${r < 10 ? '0' : ''}${r}`;
+  }
+
+  function startEndlessStage() {
+    run.isEndless = true;
+    run.endlessTime = 0;
+    run.endlessEaten = 0;
+    run.endlessBossTimer = 50;
+    run.levelIndex = 2;
+    run.stageIndex = 0;
+    run.nodeIndex = 0;
+    run.waveProgress = 0;
+    run.bossSpawned = false;
+    run.bossDefeated = false;
+    run.bossSwallowed = false;
+    run.endTransition = null;
+    run.bannerTimer = 3.5;
+    showMapOverlay = false;
+    isPaused = false;
+
+    wildFish = [];
+    pearls = [];
+    particles = [];
+    floatTexts = [];
+    shockwaves = [];
+    bubbleClouds = [];
+    generateScenery(ENDLESS_ZONE, LEVELS[2]);
+
+    players.forEach((p, idx) => {
+      p.alive = true;
+      p.hp = p.maxHp;
+      p.invuln = 2.0;
+      p.x = WORLD_W / 2 + (idx - (players.length - 1) / 2) * 34;
+      p.y = WORLD_H * 0.48;
+      resolveObstacleCollision(p);
+    });
+
+    const camFocus = getCameraFocusPlayer();
+    cam.x = Math.max(0, Math.min(WORLD_W - VIEW_W, (camFocus ? camFocus.x : WORLD_W / 2) - VIEW_W / 2));
+    cam.y = Math.max(0, Math.min(WORLD_H - VIEW_H, (camFocus ? camFocus.y : WORLD_H * 0.48) - VIEW_H / 2));
+
+    for (let i = 0; i < 44; i++) {
+      spawnWildFish(true);
+    }
+
+    window.audio.setLevel(2);
+    window.audio.setStage(4);
+    window.audio.setMode('sea');
+    state = 'playing';
+    saveActiveRun();
+  }
+
+  function spawnEndlessBoss() {
+    const bossPool = WILD_SPECIES.filter(s => s.isBoss);
+    const bossSpec = bossPool[Math.floor(Math.random() * bossPool.length)];
+    const avgSize = getAvgPlayerSize();
+    const tier = 1 + Math.floor((run.endlessTime || 0) / 35);
+    const bossSize = Math.round(Math.max(85, avgSize * (1.14 + Math.random() * 0.14)));
+    const bossHp = Math.round(22 + tier * 4);
+    const fromRight = Math.random() < 0.5;
+    const boss = {
+      netId: nextWildId++,
+      species: bossSpec,
+      x: fromRight ? Math.min(WORLD_W - 60, cam.x + VIEW_W + 90) : Math.max(60, cam.x - 90),
+      y: Math.max(80, Math.min(WORLD_H - 80, cam.y + VIEW_H * 0.5)),
+      vx: fromRight ? -56 : 56,
+      vy: 0,
+      facing: fromRight ? -1 : 1,
+      size: bossSize,
+      hp: bossHp,
+      maxHp: bossHp,
+      isHunter: true,
+      aiTimer: 1.0,
+      lungeCd: 2.0,
+      coilTimer: 0,
+      lungeTimer: 0,
+      lungeAng: fromRight ? Math.PI : 0,
+      comboLeft: 0,
+      slamCd: 4.4,
+      slamWindup: 0,
+      giveUpTimer: 0,
+      tailBiteCd: 0,
+      stunTimer: 0,
+      hurtFlash: 0,
+      ventHitCd: 0,
+      isBoss: true
+    };
+    resolveObstacleCollision(boss);
+    wildFish.push(boss);
+    window.audio.sfxBossWarn();
+    addFloatText(WORLD_W / 2, cam.y + 72, L(`APEX INTRUDER: ${fishName(bossSpec)} (${bossSize}CM)!`, `TIPPKISKJA: ${fishName(bossSpec)} (${bossSize}CM)!`), PALETTE.CRIMSON);
+  }
+
   function getCurrentZone() {
+    if (run && run.isEndless) return ENDLESS_ZONE;
     const stages = getCurrentLevelStages();
     const st = Math.min(stages.length - 1, run.stageIndex || 0);
     const stageNodes = stages[st];
@@ -3305,74 +3477,92 @@
     const stageIdx = run.stageIndex || 0;
     const lvlIdx = run.levelIndex || 0;
     const stageNum = stageIdx + 1;
-    const worldScale = 1 + lvlIdx * 0.42 + run.loopCount * 0.55;
     const avgSize = getAvgPlayerSize();
-
-    // Regional Wildlife: only spawn fish native to the current sea region (Baltic / North Sea / Atlantic)!
-    const effPreyRatio = Math.max(0.32, zone.preyRatio - run.loopCount * 0.04);
-    const wantEdible = Math.random() < effPreyRatio;
-    const regionSpecies = WILD_SPECIES.filter(s => !s.isBoss && s.region === lvlIdx);
-    const eligible = regionSpecies.filter(s => s.minWave <= stageNum + run.loopCount);
-    const pool = eligible.length ? eligible : regionSpecies;
 
     let chosen;
     let size;
+    let spdMult = 1.0;
 
-    if (wantEdible) {
-      const ediblePool = pool.filter(s => s.minSize * worldScale <= avgSize * 0.94);
-      if (ediblePool.length > 0) {
-        chosen = ediblePool[Math.floor(Math.random() * ediblePool.length)];
-        const maxAllowed = Math.min(chosen.maxSize * worldScale, avgSize * 0.94);
-        const minAllowed = Math.min(chosen.minSize * worldScale, maxAllowed * 0.72);
-        size = minAllowed + Math.random() * Math.max(1, maxAllowed - minAllowed);
+    if (run && run.isEndless) {
+      // Single-Stage Uncapped Endless Deep+: ALL 3 seas' wildlife, ZERO scale cap, ZERO scale gap -> always relentless danger!
+      const tier = 1 + Math.floor((run.endlessTime || 0) / 35);
+      const allNonBoss = WILD_SPECIES.filter(s => !s.isBoss);
+      const endlessPreyRatio = Math.max(0.28, 0.43 - tier * 0.018);
+      const wantEdible = Math.random() < endlessPreyRatio;
+      if (wantEdible) {
+        const preyPool = allNonBoss.filter(s => !s.isTinyPrey);
+        chosen = preyPool[Math.floor(Math.random() * preyPool.length)];
+        size = Math.max(8, avgSize * (0.54 + Math.random() * 0.40));
       } else {
-        chosen = pool[0];
-        size = Math.max(5, avgSize * 0.65);
+        const hunters = allNonBoss.filter(s => s.aggro >= 0.45);
+        chosen = hunters[Math.floor(Math.random() * hunters.length)];
+        const topRatio = 1.75 + Math.min(0.45, tier * 0.06);
+        size = avgSize * (1.05 + Math.random() * (topRatio - 1.05));
       }
+      spdMult = 1.12 + Math.min(0.38, tier * 0.045);
     } else {
-      // Progressive Predator Scaling by Stage, Level & Route Danger!
-      const maxApexAllowed = (zone.maxApex || 2) + run.loopCount;
-      const currentApexCount = wildFish.filter(f => !f.isBoss && f.size > avgSize * 1.38).length;
-      const allowApex = currentApexCount < maxApexAllowed && Math.random() < (0.18 + stageIdx * 0.05 + lvlIdx * 0.04);
-      const rivalCap = 1.25 + stageIdx * 0.045;
-      const maxRelRatio = allowApex ? (zone.maxRelRatio || 1.55) : rivalCap;
+      const worldScale = 1 + lvlIdx * 0.42 + run.loopCount * 0.55;
+      // Regional Wildlife: only spawn fish native to the current sea region (Baltic / North Sea / Atlantic)!
+      const effPreyRatio = Math.max(0.32, zone.preyRatio - run.loopCount * 0.04);
+      const wantEdible = Math.random() < effPreyRatio;
+      const regionSpecies = WILD_SPECIES.filter(s => !s.isBoss && s.region === lvlIdx);
+      const eligible = regionSpecies.filter(s => s.minWave <= stageNum + run.loopCount);
+      const pool = eligible.length ? eligible : regionSpecies;
 
-      // Cap top-tier Stage 4+ apex predators (e.g. Salmon / Dogfish / Blue Shark) so they never swarm the whole sea!
-      const maxTier4 = maxApexAllowed + 1;
-      const currentTier4 = wildFish.filter(f => !f.isBoss && f.species.minWave >= 4 && f.size > avgSize).length;
-      const tier4Full = currentTier4 >= maxTier4;
-
-      // Biological trophy ceiling (1.08x maxSize * worldScale): no artificial rubber-banding above a sea's true natural giants!
-      const trophyScale = worldScale * 1.08;
-      let predatorPool = pool.filter(
-        s => s.maxSize * trophyScale >= avgSize * 1.05
-          && s.minSize <= avgSize * maxRelRatio * 1.08
-          && s.aggro >= 0.25
-          && (!tier4Full || s.minWave < 4)
-      );
-      if (predatorPool.length === 0 && !tier4Full) {
-        // If player outgrew early-stage species, allow deeper native predators of this sea (up to their natural trophy ceiling)
-        predatorPool = regionSpecies.filter(
-          s => s.maxSize * trophyScale >= avgSize * 1.05
-            && s.minSize <= avgSize * maxRelRatio * 1.15
-            && s.aggro >= 0.25
-        );
-      }
-
-      if (predatorPool.length > 0) {
-        chosen = predatorPool[Math.floor(Math.random() * predatorPool.length)];
-        const naturalCap = chosen.maxSize * trophyScale;
-        const minThreat = Math.min(naturalCap, Math.max(chosen.minSize * 0.9, avgSize * 1.05));
-        const maxThreat = Math.min(naturalCap, avgSize * maxRelRatio);
-        size = minThreat + Math.random() * Math.max(0.5, maxThreat - minThreat);
+      if (wantEdible) {
+        const ediblePool = pool.filter(s => s.minSize * worldScale <= avgSize * 0.94);
+        if (ediblePool.length > 0) {
+          chosen = ediblePool[Math.floor(Math.random() * ediblePool.length)];
+          const maxAllowed = Math.min(chosen.maxSize * worldScale, avgSize * 0.94);
+          const minAllowed = Math.min(chosen.minSize * worldScale, maxAllowed * 0.72);
+          size = minAllowed + Math.random() * Math.max(1, maxAllowed - minAllowed);
+        } else {
+          chosen = pool[0];
+          size = Math.max(5, avgSize * 0.65);
+        }
       } else {
-        // Player genuinely outgrew the region's natural regular predators (or apex cap is full) -> spawn naturally-sized large native fish!
-        const largePool = pool.filter(s => !s.isTinyPrey && (!tier4Full || s.minWave < 4));
-        const lp = largePool.length ? largePool : pool;
-        chosen = lp[Math.min(lp.length - 1, Math.floor(lp.length * (0.55 + Math.random() * 0.45)))];
-        const naturalMax = chosen.maxSize * worldScale;
-        size = naturalMax * (0.76 + Math.random() * 0.24);
+        // Progressive Predator Scaling by Stage, Level & Route Danger!
+        const maxApexAllowed = (zone.maxApex || 2) + run.loopCount;
+        const currentApexCount = wildFish.filter(f => !f.isBoss && f.size > avgSize * 1.38).length;
+        const allowApex = currentApexCount < maxApexAllowed && Math.random() < (0.20 + stageIdx * 0.05 + lvlIdx * 0.04);
+        const rivalCap = 1.28 + stageIdx * 0.045;
+        const maxRelRatio = allowApex ? (zone.maxRelRatio || 1.55) : rivalCap;
+
+        const maxTier4 = maxApexAllowed + 1;
+        const currentTier4 = wildFish.filter(f => !f.isBoss && f.species.minWave >= 4 && f.size > avgSize).length;
+        const tier4Full = currentTier4 >= maxTier4;
+
+        // Biological trophy ceiling (1.08x maxSize * worldScale): if player grows ahead of an early stage, deeper native predators of this sea enter early!
+        const trophyScale = worldScale * 1.08;
+        let predatorPool = pool.filter(
+          s => s.maxSize * trophyScale >= avgSize * 1.04
+            && s.minSize <= avgSize * maxRelRatio * 1.08
+            && s.aggro >= 0.25
+            && (!tier4Full || s.minWave < 4)
+        );
+        if (predatorPool.length === 0) {
+          predatorPool = regionSpecies.filter(
+            s => s.maxSize * trophyScale >= avgSize * 1.04
+              && s.aggro >= 0.25
+              && (!tier4Full || s.minWave < 4)
+          );
+        }
+
+        if (predatorPool.length > 0) {
+          chosen = predatorPool[Math.floor(Math.random() * predatorPool.length)];
+          const naturalCap = chosen.maxSize * trophyScale;
+          const minThreat = Math.min(naturalCap, Math.max(chosen.minSize * 0.9, avgSize * 1.05));
+          const maxThreat = Math.min(naturalCap, avgSize * maxRelRatio);
+          size = minThreat + Math.random() * Math.max(0.5, maxThreat - minThreat);
+        } else {
+          const largePool = pool.filter(s => !s.isTinyPrey && (!tier4Full || s.minWave < 4));
+          const lp = largePool.length ? largePool : pool;
+          chosen = lp[Math.min(lp.length - 1, Math.floor(lp.length * (0.55 + Math.random() * 0.45)))];
+          const naturalMax = chosen.maxSize * worldScale;
+          size = naturalMax * (0.76 + Math.random() * 0.24);
+        }
       }
+      spdMult = (size > avgSize ? (zone.predSpeedMult || 1.0) : 1.0) * (1 + run.loopCount * 0.08);
     }
 
     let x, y;
@@ -3391,7 +3581,6 @@
 
     const dir = x < WORLD_W / 2 ? 1 : -1;
     const maxHp = Math.max(2, Math.round(size / (11.5 - stageIdx * 0.35)));
-    const spdMult = (size > avgSize ? (zone.predSpeedMult || 1.0) : 1.0) * (1 + run.loopCount * 0.08);
 
     const spawned = {
       netId: nextWildId++,
@@ -3430,16 +3619,28 @@
     return size <= 82 ? size : 82 + (size - 82) * 0.38;
   }
 
-  // Progressive per-sea size ceiling so players cannot farm past a sea's biological tier and steamroll the next sea!
-  // Keeps rare one-bite boss swallows achievable on maxed growth builds (Sturgeon 75.6, Seal 98.7, Swordfish 121.8).
+  // Progressive per-sea size ceiling + per-stage soft growth curve (prevents Stage 1 snowballing!)
   function getSeaSizeCap() {
     if (getMPMode() === 'pvp') return 115;
+    if (run && run.isEndless) return 155;
     const loop = (run && run.loopCount) || 0;
     if (loop >= 1) return Math.min(148, 124 + loop * 12);
     const lvl = (run && run.levelIndex) || 0;
     if (lvl === 0) return 76;
     if (lvl === 1) return 99;
     return 124;
+  }
+
+  function getStageSoftCap() {
+    if ((run && run.isEndless) || getMPMode() === 'pvp') return getSeaSizeCap();
+    const lvl = (run && run.levelIndex) || 0;
+    const st = Math.min(4, (run && run.stageIndex) || 0);
+    const table = [
+      [24, 34, 44, 56, 76],
+      [56, 68, 80, 90, 99],
+      [86, 98, 108, 118, 124]
+    ];
+    return (table[lvl] && table[lvl][st]) || getSeaSizeCap();
   }
 
   // Boss can be swallowed in ONE BITE only if player genuinely outgrows it (>= 1.05x boss size)!
@@ -3665,7 +3866,7 @@
             : (finishedKind === 'victory' ? 'TIIMI VÕIT! 3 MERD LÄBITUD!' : 'TIIM LANGES SÜGAVIKKU!');
           mpResults = buildMPResults(isPvP, winTitleEn, winTitleEt);
           const bonusPearls = isPvP ? 6 : (finishedKind === 'victory' ? 15 : 3);
-          saveData.pearls += bonusPearls;
+          changePearls(bonusPearls);
           writeSave(true);
           const mp = getMP();
           if (mp) {
@@ -4100,9 +4301,18 @@
       cam.y += (targetCamY - cam.y) * Math.min(1, 7 * dt);
     }
 
-    const targetPop = (zone.isBossWave && getMPMode() !== 'pvp') ? 14 : 41;
+    const targetPop = run.isEndless ? 44 : ((zone.isBossWave && getMPMode() !== 'pvp') ? 14 : 41);
     if (wildFish.length < targetPop && Math.random() < (zone.isBossWave ? 0.08 : 0.16)) {
       spawnWildFish(false);
+    }
+
+    if (run.isEndless && !run.endTransition) {
+      run.endlessTime = (run.endlessTime || 0) + dt;
+      run.endlessBossTimer = (run.endlessBossTimer || 50) - dt;
+      if (run.endlessBossTimer <= 0 && !wildFish.some(f => f.isBoss)) {
+        run.endlessBossTimer = 55;
+        spawnEndlessBoss();
+      }
     }
 
     // Update Wild Fish AI (Fair Vision Cone, Stamina Limit, Lunge Overshoot & Kelp Stealth!)
@@ -4589,12 +4799,17 @@
             run.fishEaten++;
 
             const seaCap = getSeaSizeCap();
+            const stageSoft = getStageSoftCap();
             const growthMult = p.species.massMult
               * (1 + getUpgradeLevel('growthRate') * 0.08)
               * (1 + (run.schooling || 0) * 0.10);
             let sizeGain = wf.isBoss
               ? 2.5
-              : (wf.species.xp * 0.040 * growthMult) / Math.max(1, Math.pow(p.size / 13, 0.76));
+              : (wf.species.xp * 0.037 * growthMult) / Math.max(1, Math.pow(p.size / 13, 0.78));
+            // Per-stage soft cap: if ahead of current stage's natural band, taper growth to 30% so Stage 1 doesn't steamroll later stages
+            if (!wf.isBoss && !run.isEndless && p.size >= stageSoft) {
+              sizeGain *= 0.30;
+            }
             // Boss-wave anti-farming: wild minions during a boss fight yield 20% growth and cap at +3.0 CM total!
             if (zone.isBossWave && !wf.isBoss && getMPMode() !== 'pvp') {
               const bossGrowthCap = 3.0;
@@ -4614,8 +4829,13 @@
             }
 
             if (wf.isBoss) {
-              run.bossDefeated = true;
+              if (!run.isEndless) run.bossDefeated = true;
+              else {
+                bankRawPearls(10);
+                p.hp = p.maxHp;
+              }
               run.bossSwallowed = true;
+              saveData.bossSwallows = (saveData.bossSwallows || 0) + 1;
               window.audio.sfxGrowTier();
               addFloatText(wf.x, wf.y - 18, L('BOSS SWALLOWED WHOLE!', 'NEELASID BOSSI TERVELT!'), PALETTE.SWE_GOLD);
               spawnParticles(wf.x, wf.y, 32, [PALETTE.WHITE, PALETTE.SWE_GOLD, PALETTE.ICE_BLUE], 125);
@@ -4697,7 +4917,11 @@
                 spawnParticles(wf.x, wf.y, 26, [PALETTE.WHITE, PALETTE.SWE_GOLD, PALETTE.CRIMSON], 110);
                 window.audio.sfxGrowTier();
                 if (wf.isBoss) {
-                  run.bossDefeated = true;
+                  if (!run.isEndless) run.bossDefeated = true;
+                  else {
+                    bankRawPearls(10);
+                    p.hp = p.maxHp;
+                  }
                   addFloatText(wf.x, wf.y - 16, L(`${fishName(wf.species)} DEFEATED!`, `${fishName(wf.species)} ALISTATUD!`), PALETTE.SWE_GOLD);
                 }
                 handleFishEatenUnlocks(wf.species);
@@ -4827,10 +5051,10 @@
       return;
     }
 
-    // Check Wave / Boss Clear -> Hold on map for ~2s celebration before transitioning to menu (disabled in PvP Arena)
+    // Check Wave / Boss Clear -> Hold on map for ~2s celebration before transitioning to menu (disabled in PvP & single-stage Endless)
     const coopQuotaMult = getMPMode() === 'coop' ? (1 + Math.max(0, players.length - 1) * 0.35) : 1;
     const quota = zone.quota * (1 + run.loopCount * 0.50) * coopQuotaMult;
-    const waveDone = getMPMode() !== 'pvp' && (zone.isBossWave ? run.bossDefeated : (run.waveProgress >= quota));
+    const waveDone = !run.isEndless && getMPMode() !== 'pvp' && (zone.isBossWave ? run.bossDefeated : (run.waveProgress >= quota));
     if (!run.endTransition && waveDone) {
       run.stagesCleared = (run.stagesCleared || 0) + 1;
       if (players[0] && players[0].size > (run.maxSize || 0)) {
@@ -5642,7 +5866,11 @@
       const midX = Math.round(VIEW_W * 0.50);
       const barW = Math.max(64, Math.min(110, VIEW_W - 140));
       const barX = Math.round(midX - barW / 2);
-      if (zone.isBossWave && boss) {
+      if (run.isEndless) {
+        const tier = 1 + Math.floor((run.endlessTime || 0) / 35);
+        drawPixelText(ctx, `ENDLESS+ T${tier} ${formatMMSS(run.endlessTime)}`, midX, 3, 1, PALETTE.SWE_GOLD, 'center');
+        drawPixelText(ctx, boss ? `${fishName(boss.species)} ${Math.round(boss.size)}CM` : L(`NO CAP * EATEN:${run.fishEaten}`, `PIIRITA * SÖÖDUD:${run.fishEaten}`), midX, 13, 1, boss ? PALETTE.CRIMSON : PALETTE.ICE_BLUE, 'center');
+      } else if (zone.isBossWave && boss) {
         drawPixelText(ctx, `${fishName(boss.species)} ${Math.round(boss.size)}CM`, midX, 3, 1, PALETTE.SWE_GOLD, 'center');
         ctx.fillStyle = PALETTE.BLACK;
         ctx.fillRect(barX, 13, barW, 7);
@@ -5712,50 +5940,56 @@
       ctx.drawImage(h < p1.hp ? heartFull : heartEmpty, 6 + h * 10, 13);
     }
 
-    const trackX = 210;
-    drawPixelText(ctx, L(`LVL ${level.index + 1}/3 [TAB]`, `TASE ${level.index + 1}/3 [TAB]`), trackX + 26, 3, 1, PALETTE.SILVER, 'center');
-    for (let st = 0; st < stages.length; st++) {
-      const nx = trackX + st * 12;
-      const ny = 14;
-      if (st < stages.length - 1) {
-        ctx.fillStyle = st < (run.stageIndex || 0) ? PALETTE.WHITE : PALETTE.DEEP_BLUE;
-        ctx.fillRect(nx + 6, ny + 2, 6, 2);
-      }
-      if (st < (run.stageIndex || 0)) {
-        ctx.fillStyle = PALETTE.BLUE;
-        ctx.fillRect(nx, ny, 6, 6);
-        ctx.fillStyle = PALETTE.WHITE;
-        ctx.fillRect(nx + 2, ny + 2, 2, 2);
-      } else if (st === (run.stageIndex || 0)) {
-        ctx.fillStyle = Math.floor(animClock * 6) % 2 === 0 ? PALETTE.SWE_GOLD : PALETTE.WHITE;
-        ctx.fillRect(nx, ny, 6, 6);
-      } else {
-        ctx.fillStyle = st === stages.length - 1 ? PALETTE.LAT_CARMINE : PALETTE.DARK_NAVY;
-        ctx.fillRect(nx, ny, 6, 6);
-      }
-    }
-
-    const barX = 304;
-    const barW = 104;
-    if (zone.isBossWave && boss) {
-      drawPixelText(ctx, `${fishName(boss.species)} ${Math.round(boss.size)}CM`, barX + barW / 2, 3, 1, PALETTE.SWE_GOLD, 'center');
-      ctx.fillStyle = PALETTE.BLACK;
-      ctx.fillRect(barX, 13, barW, 7);
-      ctx.strokeStyle = PALETTE.WHITE;
-      ctx.strokeRect(barX + 0.5, 13.5, barW - 1, 6);
-      const hpRatio = Math.max(0, boss.hp / boss.maxHp);
-      ctx.fillStyle = PALETTE.CRIMSON;
-      ctx.fillRect(barX + 2, 15, Math.round((barW - 4) * hpRatio), 3);
+    if (run.isEndless) {
+      const tier = 1 + Math.floor((run.endlessTime || 0) / 35);
+      drawPixelText(ctx, L(`ENDLESS DEEP+  TIER ${tier}`, `LÕPMATU SÜGAVIK+  TASE ${tier}`), 260, 3, 1, PALETTE.SWE_GOLD, 'center');
+      drawPixelText(ctx, `${formatMMSS(run.endlessTime)}  *  ${boss ? `${fishName(boss.species)} ${Math.round(boss.size)}CM` : L('NO SCALE CAP', 'PIIRAMATU OHT')}`, 260, 14, 1, boss ? PALETTE.CRIMSON : PALETTE.ICE_BLUE, 'center');
     } else {
-      const quota = zone.quota * (1 + run.loopCount * 0.50);
-      const pct = Math.min(1, run.waveProgress / quota);
-      drawPixelText(ctx, L(`STAGE ${(run.stageIndex || 0) + 1}/${stages.length} (${zone.depth})`, `ETAPP ${(run.stageIndex || 0) + 1}/${stages.length} (${zone.depth})`), barX + barW / 2, 3, 1, PALETTE.ICE_BLUE, 'center');
-      ctx.fillStyle = PALETTE.BLACK;
-      ctx.fillRect(barX, 13, barW, 7);
-      ctx.strokeStyle = PALETTE.BLUE;
-      ctx.strokeRect(barX + 0.5, 13.5, barW - 1, 6);
-      ctx.fillStyle = PALETTE.WHITE;
-      ctx.fillRect(barX + 2, 15, Math.round((barW - 4) * pct), 3);
+      const trackX = 210;
+      drawPixelText(ctx, L(`LVL ${level.index + 1}/3 [TAB]`, `TASE ${level.index + 1}/3 [TAB]`), trackX + 26, 3, 1, PALETTE.SILVER, 'center');
+      for (let st = 0; st < stages.length; st++) {
+        const nx = trackX + st * 12;
+        const ny = 14;
+        if (st < stages.length - 1) {
+          ctx.fillStyle = st < (run.stageIndex || 0) ? PALETTE.WHITE : PALETTE.DEEP_BLUE;
+          ctx.fillRect(nx + 6, ny + 2, 6, 2);
+        }
+        if (st < (run.stageIndex || 0)) {
+          ctx.fillStyle = PALETTE.BLUE;
+          ctx.fillRect(nx, ny, 6, 6);
+          ctx.fillStyle = PALETTE.WHITE;
+          ctx.fillRect(nx + 2, ny + 2, 2, 2);
+        } else if (st === (run.stageIndex || 0)) {
+          ctx.fillStyle = Math.floor(animClock * 6) % 2 === 0 ? PALETTE.SWE_GOLD : PALETTE.WHITE;
+          ctx.fillRect(nx, ny, 6, 6);
+        } else {
+          ctx.fillStyle = st === stages.length - 1 ? PALETTE.LAT_CARMINE : PALETTE.DARK_NAVY;
+          ctx.fillRect(nx, ny, 6, 6);
+        }
+      }
+
+      const barX = 304;
+      const barW = 104;
+      if (zone.isBossWave && boss) {
+        drawPixelText(ctx, `${fishName(boss.species)} ${Math.round(boss.size)}CM`, barX + barW / 2, 3, 1, PALETTE.SWE_GOLD, 'center');
+        ctx.fillStyle = PALETTE.BLACK;
+        ctx.fillRect(barX, 13, barW, 7);
+        ctx.strokeStyle = PALETTE.WHITE;
+        ctx.strokeRect(barX + 0.5, 13.5, barW - 1, 6);
+        const hpRatio = Math.max(0, boss.hp / boss.maxHp);
+        ctx.fillStyle = PALETTE.CRIMSON;
+        ctx.fillRect(barX + 2, 15, Math.round((barW - 4) * hpRatio), 3);
+      } else {
+        const quota = zone.quota * (1 + run.loopCount * 0.50);
+        const pct = Math.min(1, run.waveProgress / quota);
+        drawPixelText(ctx, L(`STAGE ${(run.stageIndex || 0) + 1}/${stages.length} (${zone.depth})`, `ETAPP ${(run.stageIndex || 0) + 1}/${stages.length} (${zone.depth})`), barX + barW / 2, 3, 1, PALETTE.ICE_BLUE, 'center');
+        ctx.fillStyle = PALETTE.BLACK;
+        ctx.fillRect(barX, 13, barW, 7);
+        ctx.strokeStyle = PALETTE.BLUE;
+        ctx.strokeRect(barX + 0.5, 13.5, barW - 1, 6);
+        ctx.fillStyle = PALETTE.WHITE;
+        ctx.fillRect(barX + 2, 15, Math.round((barW - 4) * pct), 3);
+      }
     }
 
     const pearlCountTxt = `${saveData.pearls}`;
@@ -6311,7 +6545,7 @@
       },
       {
         label: L(`ACHIEVEMENTS [${achDone}/${ACHIEVEMENTS.length}]`, `SAAVUTUSED [${achDone}/${ACHIEVEMENTS.length}]`),
-        sub: L('BONUS PEARL GOALS', 'PÄRLIBOONUSTE EESMÄRGID'),
+        sub: L('TROPHY MILESTONES', 'TROFEED JA EESMÄRGID'),
         gold: true,
         action: () => { achPage = 0; achCursor = 1; state = 'achievements'; window.audio.sfxSelect(); }
       },
@@ -6780,9 +7014,9 @@
       if (lvl >= upg.maxLevel) return;
       const cost = getUpgradeCost(upg);
       if (saveData.pearls >= cost) {
-        saveData.pearls -= cost;
+        changePearls(-cost);
         saveData.upgrades[upg.id] = lvl + 1;
-        writeSave();
+        writeSave(true);
         track('shrine_upgrade', { upgrade_id: upg.id, new_level: lvl + 1, cost });
         window.audio.sfxUpgrade();
       } else {
@@ -7150,7 +7384,7 @@
         drawPanel(bx, by, bw, bh, done ? PALETTE.DARK_NAVY : PALETTE.BLACK, done ? PALETTE.SWE_GOLD : PALETTE.DEEP_BLUE, PALETTE.BLACK);
         drawPixelText(ctx, achName(ach).slice(0, maxC), bx + 6, by + 6, 1, done ? PALETTE.SWE_GOLD : PALETTE.WHITE);
         drawPixelText(ctx, achDesc(ach).slice(0, maxC), bx + 6, by + 18, 1, PALETTE.ICE_BLUE);
-        drawPixelText(ctx, done ? L('DONE!', 'TEHTUD!') : L(`+${ach.pearls} PEARLS`, `+${ach.pearls} PÄRLIT`), bx + 6, by + bh - 13, 1, done ? PALETTE.MOSS_GREEN : PALETTE.SILVER);
+        drawPixelText(ctx, done ? L('UNLOCKED!', 'AVATUD!') : L('LOCKED', 'LUKUS'), bx + 6, by + bh - 13, 1, done ? PALETTE.MOSS_GREEN : PALETTE.SILVER);
       });
 
       const botY = VIEW_H - 29;
@@ -7193,10 +7427,7 @@
       if (done) ctx.drawImage(trophyIcon, bx + 8, by + 10);
       drawPixelText(ctx, achName(ach), bx + (done ? 22 : 8), by + 10, 1, done ? PALETTE.SWE_GOLD : PALETTE.WHITE);
       drawPixelText(ctx, achDesc(ach), bx + 8, by + 25, 1, PALETTE.ICE_BLUE);
-      drawPixelText(ctx, done ? L('DONE!', 'TEHTUD!') : L(`REWARD: +${ach.pearls} PEARLS`, `PREEMIA: +${ach.pearls} PÄRLIT`), bx + 8, by + 40, 1, done ? PALETTE.MOSS_GREEN : PALETTE.SILVER);
-      if (done) {
-        drawPixelText(ctx, `+${ach.pearls} P`, bx + bw - 8, by + 40, 1, PALETTE.SWE_GOLD, 'right');
-      }
+      drawPixelText(ctx, done ? L('UNLOCKED!', 'AVATUD!') : L('LOCKED', 'LUKUS'), bx + 8, by + 40, 1, done ? PALETTE.MOSS_GREEN : PALETTE.SILVER);
     });
 
     drawPanel(12, 232, 130, 28, achCursor === 0 ? PALETTE.BLUE : PALETTE.BLACK, achCursor === 0 ? PALETTE.SWE_GOLD : PALETTE.BLUE, PALETTE.BLACK);
@@ -8226,15 +8457,18 @@
       drawPanel(8, 6, VIEW_W - 16, VIEW_H - 12, PALETTE.ABYSS, PALETTE.WHITE, PALETTE.BLUE);
       drawPixelText(ctx, isVictory ? L('VICTORY! SEA RULER!', 'VÕIT! MERE VALITSEJA!') : L('GAME OVER!', 'MÄNG LÄBI!'), VIEW_W / 2, 14, 2, isVictory ? PALETTE.SWE_GOLD : PALETTE.WHITE, 'center', PALETTE.BLUE);
 
-      drawPixelText(ctx, L(`LVL: ${level.index + 1}/3  STG: ${(run.stageIndex || 0) + 1}/5  FISH: ${run.fishEaten}`, `TASE: ${level.index + 1}/3  ETAPP: ${(run.stageIndex || 0) + 1}/5  KALU: ${run.fishEaten}`), VIEW_W / 2, 46, 1, PALETTE.WHITE, 'center');
+      const mobStatLine = run.isEndless
+        ? L(`ENDLESS+ ${formatMMSS(run.endlessTime)}  FISH: ${run.fishEaten}`, `LÕPMATU+ ${formatMMSS(run.endlessTime)}  KALU: ${run.fishEaten}`)
+        : L(`LVL: ${level.index + 1}/3  STG: ${(run.stageIndex || 0) + 1}/5  FISH: ${run.fishEaten}`, `TASE: ${level.index + 1}/3  ETAPP: ${(run.stageIndex || 0) + 1}/5  KALU: ${run.fishEaten}`);
+      drawPixelText(ctx, mobStatLine, VIEW_W / 2, 46, 1, PALETTE.WHITE, 'center');
       drawPixelText(ctx, L(`SIZE: ${maxPlayerSize} CM   PEARLS: +${run.pearlsEarned} (BANK: ${saveData.pearls})`, `SUURUS: ${maxPlayerSize} CM   PÄRLID: +${run.pearlsEarned} (PANK: ${saveData.pearls})`), VIEW_W / 2, 62, 1, PALETTE.SWE_GOLD, 'center');
 
       const bw = Math.min(260, VIEW_W - 32);
       const bx = Math.round((VIEW_W - bw) / 2);
       drawPanel(bx, 86, bw, 28, PALETTE.BLUE, PALETTE.WHITE, PALETTE.BLACK);
-      drawPixelText(ctx, isVictory ? L('CONTINUE ENDLESS+', 'JÄTKA LÕPMATUSSE+') : L('OPEN SHRINE', 'AVA PÜHAMU'), VIEW_W / 2, 96, 1, PALETTE.WHITE, 'center');
+      drawPixelText(ctx, isVictory ? L('ENTER ENDLESS DEEP+', 'LÕPMATU SÜGAVIK+') : L('OPEN SHRINE', 'AVA PÜHAMU'), VIEW_W / 2, 96, 1, PALETTE.WHITE, 'center');
       registerBtn(bx, 86, bw, 28, () => {
-        if (isVictory) openDraftScreen();
+        if (isVictory) { window.audio.sfxSelect(); startEndlessStage(); }
         else { shrinePage = 0; state = 'shrine'; window.audio.sfxSelect(); }
       });
 
@@ -8269,14 +8503,17 @@
     drawPixelText(ctx, isVictory ? L('VICTORY! RULER OF 3 SEAS!', 'VÕIT! 3 MERE VALITSEJA!') : L('FALLEN IN THE DEEP', 'LANGESID SÜGAVIKUS'), VIEW_W / 2, 36, 2, isVictory ? PALETTE.SWE_GOLD : PALETTE.WHITE, 'center', PALETTE.BLUE);
     drawPixelText(ctx, isVictory ? L('YOU DEFEATED STURGEON, GREY SEAL & SWORDFISH!', 'ALISTASID HIIDTUURA, HALLHÜLGE JA MÕÕKKALA!') : L('YOUR PEARLS ARE SAFE IN THE SHRINE!', 'SINU PÄRLID ON PÜHAMUS ALLES!'), VIEW_W / 2, 62, 1, PALETTE.ICE_BLUE, 'center');
 
-    drawPixelText(ctx, L(`LEVEL ${level.index + 1}/3 (${lvlName(level)}) - STAGE ${(run.stageIndex || 0) + 1}/5`, `TASE ${level.index + 1}/3 (${lvlName(level)}) - ETAPP ${(run.stageIndex || 0) + 1}/5`), VIEW_W / 2, 88, 1, PALETTE.WHITE, 'center');
+    const deskStageLine = run.isEndless
+      ? L(`ENDLESS DEEP+ - SURVIVED ${formatMMSS(run.endlessTime)} (TIER ${1 + Math.floor((run.endlessTime || 0) / 35)})`, `LÕPMATU SÜGAVIK+ - ELASID ${formatMMSS(run.endlessTime)} (TASE ${1 + Math.floor((run.endlessTime || 0) / 35)})`)
+      : L(`LEVEL ${level.index + 1}/3 (${lvlName(level)}) - STAGE ${(run.stageIndex || 0) + 1}/5`, `TASE ${level.index + 1}/3 (${lvlName(level)}) - ETAPP ${(run.stageIndex || 0) + 1}/5`);
+    drawPixelText(ctx, deskStageLine, VIEW_W / 2, 88, 1, PALETTE.WHITE, 'center');
     drawPixelText(ctx, L(`FISH EATEN: ${run.fishEaten}`, `SÖÖDUD KALU: ${run.fishEaten}`), VIEW_W / 2, 104, 1, PALETTE.WHITE, 'center');
     drawPixelText(ctx, L(`MAX LENGTH: ${maxPlayerSize} CM`, `SUURIM PIKKUS: ${maxPlayerSize} CM`), VIEW_W / 2, 120, 1, PALETTE.WHITE, 'center');
     drawPixelText(ctx, L(`PEARLS EARNED: +${run.pearlsEarned} (BANK: ${saveData.pearls})`, `TEENITUD PÄRLID: +${run.pearlsEarned} (PANK: ${saveData.pearls})`), VIEW_W / 2, 136, 1, PALETTE.SWE_GOLD, 'center');
 
     const doPrimaryEnd = () => {
       endCursor = 0;
-      if (isVictory) openDraftScreen();
+      if (isVictory) { window.audio.sfxSelect(); startEndlessStage(); }
       else { state = 'shrine'; window.audio.sfxSelect(); }
     };
     const doRetryEnd = () => {

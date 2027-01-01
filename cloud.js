@@ -1,5 +1,5 @@
 // Firebase Cloud Saves + Hardened Global Leaderboard Bridge (ES Module, no build step)
-// Uses Firebase Auth (Google) + Cloud Firestore + Cloudflare Pages Functions (/api/run-start, /api/run-finish, /api/set-tag).
+// Real-time cross-device sync via Firestore onSnapshot + conflict-free pearl-delta merging.
 
 import { initializeApp } from 'https://www.gstatic.com/firebasejs/13.5.1/firebase-app.js';
 import {
@@ -15,6 +15,7 @@ import {
   doc,
   getDoc,
   setDoc,
+  onSnapshot,
   collection,
   query,
   orderBy,
@@ -32,6 +33,23 @@ const FIREBASE_CONFIG = {
 };
 
 const LINKED_UID_KEY = 'kalamang_cloud_uid_v1';
+const PEARL_DELTA_KEY = 'kalamang_pearl_delta_v1';
+const DEVICE_ID_KEY = 'kalamang_device_id_v1';
+
+function getDeviceId() {
+  try {
+    let id = localStorage.getItem(DEVICE_ID_KEY);
+    if (!id) {
+      id = 'dev_' + Math.random().toString(36).slice(2, 10) + Date.now().toString(36);
+      localStorage.setItem(DEVICE_ID_KEY, id);
+    }
+    return id;
+  } catch (_) {
+    return 'dev_' + Math.random().toString(36).slice(2, 10);
+  }
+}
+
+const LOCAL_DEVICE_ID = getDeviceId();
 
 export function sanitizeTag(raw) {
   if (typeof raw !== 'string') return null;
@@ -62,16 +80,50 @@ function maxNumMaps(a, b) {
   return out;
 }
 
-// Conflict-safe merge: never loses unlocks, upgrades, achievements, or records across devices.
-export function mergeSaveData(local, remote, alreadyLinkedSameUid = false) {
+function readPendingPearlDelta() {
+  try {
+    const v = Number(localStorage.getItem(PEARL_DELTA_KEY));
+    return Number.isFinite(v) ? v : 0;
+  } catch (_) {
+    return 0;
+  }
+}
+
+function writePendingPearlDelta(val) {
+  try {
+    const n = Number.isFinite(val) ? Math.round(val) : 0;
+    if (n === 0) localStorage.removeItem(PEARL_DELTA_KEY);
+    else localStorage.setItem(PEARL_DELTA_KEY, String(n));
+  } catch (_) {}
+}
+
+// Conflict-safe cross-device merge:
+// - Unlocks, palettes, achievements, codex, bosses -> set union (never lost)
+// - Upgrades, species eaten, records -> per-key Math.max (never regressed)
+// - Pearls -> applies local pending earned/spent delta on top of latest remote balance (no split state!)
+export function mergeSaveData(local, remote, alreadyLinkedSameUid = false, pendingPearlDelta = 0) {
   if (!remote || typeof remote !== 'object') return { ...local };
+  const lRev = Number(local.cloudRev) || 0;
+  const rRev = Number(remote.cloudRev) || 0;
   const lTime = Number(local.updatedAt) || 0;
   const rTime = Number(remote.updatedAt) || 0;
-  const remoteNewer = rTime > lTime;
+  const remoteNewer = rRev > lRev || (rRev === lRev && rTime > lTime);
 
-  const pearls = alreadyLinkedSameUid
-    ? (remoteNewer ? (Number(remote.pearls) || 0) : (Number(local.pearls) || 0))
-    : Math.max(Number(local.pearls) || 0, Number(remote.pearls) || 0);
+  const lPearls = Math.max(0, Number(local.pearls) || 0);
+  const rPearls = Math.max(0, Number(remote.pearls) || 0);
+  const delta = Number.isFinite(pendingPearlDelta) ? pendingPearlDelta : 0;
+
+  let pearls;
+  if (!alreadyLinkedSameUid) {
+    // First-time linking a device to this Google account: keep the larger balance + any fresh local earnings
+    pearls = Math.max(lPearls, rPearls + Math.max(0, delta));
+  } else if (delta !== 0) {
+    // Apply exact local earned/spent pearl delta onto authoritative cloud balance
+    pearls = Math.max(0, rPearls + delta);
+  } else {
+    // No unsynced local pearl mutations -> authoritative cloud balance wins when remote has progressed
+    pearls = remoteNewer ? rPearls : lPearls;
+  }
 
   const localTag = sanitizeTag(local.playerTag);
   const remoteTag = sanitizeTag(remote.playerTag);
@@ -86,6 +138,7 @@ export function mergeSaveData(local, remote, alreadyLinkedSameUid = false) {
     victories: Math.max(Number(local.victories) || 0, Number(remote.victories) || 0),
     totalEaten: Math.max(Number(local.totalEaten) || 0, Number(remote.totalEaten) || 0),
     totalTailBites: Math.max(Number(local.totalTailBites) || 0, Number(remote.totalTailBites) || 0),
+    bossSwallows: Math.max(Number(local.bossSwallows) || 0, Number(remote.bossSwallows) || 0),
     upgrades: maxNumMaps(local.upgrades, remote.upgrades),
     discovered: unionBoolMaps(local.discovered, remote.discovered),
     seenBosses: unionBoolMaps(local.seenBosses, remote.seenBosses),
@@ -98,7 +151,8 @@ export function mergeSaveData(local, remote, alreadyLinkedSameUid = false) {
     selectedFish: (remoteNewer ? remote.selectedFish : local.selectedFish) || 'herring',
     selectedPalette: (remoteNewer ? remote.selectedPalette : local.selectedPalette) || 'natural',
     playerTag: playerTag || null,
-    updatedAt: Math.max(lTime, rTime, Date.now())
+    cloudRev: Math.max(lRev, rRev),
+    updatedAt: Math.max(lTime, rTime)
   };
 }
 
@@ -113,6 +167,12 @@ let lastError = null;
 let saveDebounceTimer = null;
 let activeRunToken = null;
 let leaderboardCache = { rows: [], fetchedAt: 0, loading: false, error: null };
+
+let initialSyncDone = false;
+let syncInFlight = false;
+let needsPushAfterSync = false;
+let unsubSaveDoc = null;
+let lastKnownCloudRev = 0;
 
 const listeners = new Set();
 let getLocalSaveFn = null;
@@ -130,15 +190,16 @@ function setStatus(next, err = null) {
   notify();
 }
 
-function buildCleanSavePayload(save) {
+function buildCleanSavePayload(save, nextRev) {
   return {
     lang: save.lang || null,
-    pearls: Number(save.pearls) || 0,
+    pearls: Math.max(0, Number(save.pearls) || 0),
     totalRuns: Number(save.totalRuns) || 0,
     bestMass: Number(save.bestMass) || 0,
     victories: Number(save.victories) || 0,
     totalEaten: Number(save.totalEaten) || 0,
     totalTailBites: Number(save.totalTailBites) || 0,
+    bossSwallows: Number(save.bossSwallows) || 0,
     upgrades: save.upgrades || {},
     discovered: save.discovered || { herring: true, sprat: true, mysid: true },
     seenBosses: save.seenBosses || {},
@@ -151,45 +212,129 @@ function buildCleanSavePayload(save) {
     selectedFish: save.selectedFish || 'herring',
     selectedPalette: save.selectedPalette || 'natural',
     playerTag: sanitizeTag(save.playerTag) || null,
-    updatedAt: Number(save.updatedAt) || Date.now()
+    cloudRev: nextRev,
+    lastDeviceId: LOCAL_DEVICE_ID,
+    updatedAt: Date.now()
   };
 }
 
-async function syncOnSignIn(user) {
+function detachSaveListener() {
+  if (unsubSaveDoc) {
+    try { unsubSaveDoc(); } catch (_) {}
+    unsubSaveDoc = null;
+  }
+}
+
+function attachLiveSaveListener(user) {
+  detachSaveListener();
   if (!db || !user) return;
+  const ref = doc(db, 'saves', user.uid);
+  unsubSaveDoc = onSnapshot(ref, snap => {
+    if (!snap.exists() || !getLocalSaveFn || !applyMergedSaveFn) return;
+    if (syncInFlight) return;
+    const remote = snap.data();
+    if (!remote) return;
+    const rRev = Number(remote.cloudRev) || 0;
+    // Ignore echoes of our own write
+    if (remote.lastDeviceId === LOCAL_DEVICE_ID && rRev <= lastKnownCloudRev) return;
+
+    const local = getLocalSaveFn();
+    const pendingDelta = readPendingPearlDelta();
+    const merged = mergeSaveData(local, remote, true, pendingDelta);
+    lastKnownCloudRev = Math.max(lastKnownCloudRev, rRev);
+    merged.cloudRev = lastKnownCloudRev;
+    applyMergedSaveFn(merged);
+
+    // If this device also had unsynced local pearl changes while offline, push the merged result right back
+    if (pendingDelta !== 0) {
+      needsPushAfterSync = true;
+      pushSaveNow(merged);
+    } else {
+      setStatus('synced');
+    }
+  }, err => {
+    console.warn('[cloud] live save listener error:', err);
+  });
+}
+
+async function syncOnSignIn(user) {
+  if (!db || !user || !getLocalSaveFn) return;
+  if (syncInFlight) return;
+  syncInFlight = true;
   setStatus('syncing');
   try {
     const ref = doc(db, 'saves', user.uid);
     const snap = await getDoc(ref);
-    const local = getLocalSaveFn ? getLocalSaveFn() : {};
+    const local = getLocalSaveFn();
     let prevLinkedUid = null;
     try { prevLinkedUid = localStorage.getItem(LINKED_UID_KEY); } catch (_) {}
     const sameUid = prevLinkedUid === user.uid;
+    const pendingDelta = readPendingPearlDelta();
 
     const remote = snap.exists() ? snap.data() : null;
-    const merged = mergeSaveData(local, remote, sameUid);
+    const merged = mergeSaveData(local, remote, sameUid, pendingDelta);
+    const nextRev = Math.max(Number(remote && remote.cloudRev) || 0, Number(local.cloudRev) || 0) + 1;
+    merged.cloudRev = nextRev;
+    lastKnownCloudRev = nextRev;
+
     try { localStorage.setItem(LINKED_UID_KEY, user.uid); } catch (_) {}
+    writePendingPearlDelta(0);
 
     if (applyMergedSaveFn) applyMergedSaveFn(merged);
-    await setDoc(ref, buildCleanSavePayload(merged), { merge: true });
+    await setDoc(ref, buildCleanSavePayload(merged, nextRev), { merge: true });
+    initialSyncDone = true;
+    attachLiveSaveListener(user);
     setStatus('synced');
   } catch (err) {
     console.warn('[cloud] initial sync failed:', err);
     setStatus('error', err && err.message ? err.message : 'sync_failed');
+  } finally {
+    syncInFlight = false;
+    if (needsPushAfterSync && getLocalSaveFn) {
+      needsPushAfterSync = false;
+      pushSaveNow(getLocalSaveFn());
+    }
   }
 }
 
+// Always pull-and-merge with latest remote before writing so stale tabs NEVER clobber another device!
 async function pushSaveNow(save) {
   if (!db || !currentUser || !save) return;
+  if (!initialSyncDone || syncInFlight) {
+    needsPushAfterSync = true;
+    return;
+  }
+  syncInFlight = true;
   try {
     setStatus('syncing');
     const ref = doc(db, 'saves', currentUser.uid);
-    await setDoc(ref, buildCleanSavePayload(save), { merge: true });
+    const snap = await getDoc(ref);
+    const remote = snap.exists() ? snap.data() : null;
+    const pendingDelta = readPendingPearlDelta();
+    const merged = remote ? mergeSaveData(save, remote, true, pendingDelta) : { ...save };
+    const nextRev = Math.max(Number(remote && remote.cloudRev) || 0, lastKnownCloudRev, Number(save.cloudRev) || 0) + 1;
+    merged.cloudRev = nextRev;
+    lastKnownCloudRev = nextRev;
+
+    writePendingPearlDelta(0);
+    if (applyMergedSaveFn) applyMergedSaveFn(merged);
+    await setDoc(ref, buildCleanSavePayload(merged, nextRev), { merge: true });
     setStatus('synced');
   } catch (err) {
     console.warn('[cloud] save push failed:', err);
     setStatus('error', err && err.message ? err.message : 'save_failed');
+  } finally {
+    syncInFlight = false;
+    if (needsPushAfterSync && getLocalSaveFn) {
+      needsPushAfterSync = false;
+      pushSaveNow(getLocalSaveFn());
+    }
   }
+}
+
+function recordPearlDelta(delta) {
+  if (!Number.isFinite(delta) || delta === 0) return;
+  writePendingPearlDelta(readPendingPearlDelta() + delta);
 }
 
 function scheduleSave(save) {
@@ -197,8 +342,8 @@ function scheduleSave(save) {
   if (saveDebounceTimer) clearTimeout(saveDebounceTimer);
   saveDebounceTimer = setTimeout(() => {
     saveDebounceTimer = null;
-    pushSaveNow(save);
-  }, 2400);
+    pushSaveNow(getLocalSaveFn ? getLocalSaveFn() : save);
+  }, 1500);
 }
 
 function flushSave(save) {
@@ -207,7 +352,7 @@ function flushSave(save) {
     clearTimeout(saveDebounceTimer);
     saveDebounceTimer = null;
   }
-  pushSaveNow(save);
+  pushSaveNow(getLocalSaveFn ? getLocalSaveFn() : save);
 }
 
 async function getIdTokenSafe() {
@@ -251,7 +396,6 @@ async function finishRunSession(runSummary, promptTagFn) {
   const local = getLocalSaveFn ? getLocalSaveFn() : {};
   let tag = sanitizeTag(local.playerTag);
 
-  // Prompt signed-in player for their custom arcade tag on first leaderboard submission
   if (!tag && typeof promptTagFn === 'function') {
     const chosen = await promptTagFn({ isFirstTime: true, currentTag: '' });
     tag = sanitizeTag(chosen);
@@ -288,7 +432,7 @@ async function finishRunSession(runSummary, promptTagFn) {
     });
     const data = await res.json().catch(() => ({}));
     if (res.ok && data.ok) {
-      leaderboardCache.fetchedAt = 0; // Force refresh on next leaderboard view
+      leaderboardCache.fetchedAt = 0;
       return { ok: true, isNewRecord: Boolean(data.isNewRecord), bestMass: data.bestMass, name: data.name };
     }
     return { ok: false, status: res.status, error: data.error || 'rejected', reason: data.reason || null };
@@ -392,7 +536,10 @@ async function signIn() {
 
 async function signOut() {
   if (!auth) return;
+  detachSaveListener();
   activeRunToken = null;
+  initialSyncDone = false;
+  needsPushAfterSync = false;
   if (saveDebounceTimer) {
     clearTimeout(saveDebounceTimer);
     saveDebounceTimer = null;
@@ -415,12 +562,24 @@ function initFirebase() {
     onAuthStateChanged(auth, user => {
       currentUser = user || null;
       if (user) {
-        syncOnSignIn(user);
+        initialSyncDone = false;
+        if (getLocalSaveFn) syncOnSignIn(user);
       } else {
+        detachSaveListener();
         activeRunToken = null;
+        initialSyncDone = false;
         setStatus('signed_out');
       }
     });
+
+    // Re-sync whenever a mobile/desktop tab wakes back up from background
+    if (typeof document !== 'undefined') {
+      document.addEventListener('visibilitychange', () => {
+        if (document.visibilityState === 'visible' && currentUser && getLocalSaveFn && !syncInFlight) {
+          syncOnSignIn(currentUser);
+        }
+      });
+    }
   } catch (err) {
     console.warn('[cloud] Firebase init failed (offline mode):', err);
     setStatus('error', 'init_failed');
@@ -433,7 +592,7 @@ window.__fishCloud = {
   bindSaveHooks(getLocalSave, applyMergedSave) {
     getLocalSaveFn = getLocalSave;
     applyMergedSaveFn = applyMergedSave;
-    if (currentUser && status !== 'synced') {
+    if (currentUser && !initialSyncDone) {
       syncOnSignIn(currentUser);
     }
   },
@@ -443,6 +602,7 @@ window.__fishCloud = {
   getLastError: () => lastError,
   signIn,
   signOut,
+  recordPearlDelta,
   scheduleSave,
   flushSave,
   beginRunSession,
