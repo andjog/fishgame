@@ -2041,7 +2041,7 @@
   let lobbyBtn = 1;   // 0: Back, 1: Dive
   let codexCursor = 2; // 0: Back, 1: Prev, 2: Next
   let achCursor = 1;   // 0: Back, 1: Switch Page
-  let patchCursor = 2; // 0: Back, 1: Newer, 2: Older
+  let patchCursor = 1; // 0: Back, 1: Older, 2: Newer
   let mapFocus = 0;    // 0: Route nodes, 1: Bottom buttons
   let mapBtn = 1;      // 0: Switch/Abort, 1: Dive
   let endCursor = 0;   // 0: Primary top button, 1: Try Again, 2: Main Menu
@@ -5312,7 +5312,7 @@
     const totalTitleBtns = items.length + 4;
     if (titleCursor >= totalTitleBtns) titleCursor = 0;
 
-    if (consumeKey('KeyV')) { patchPage = 0; patchCursor = 2; state = 'changelog'; window.audio.sfxSelect(); return; }
+    if (consumeKey('KeyV')) { patchPage = 0; patchCursor = 1; state = 'changelog'; window.audio.sfxSelect(); return; }
     if (consumeKey('KeyH')) { tutorialPage = 0; tutorialReturn = 'title'; state = 'tutorial'; window.audio.sfxSelect(); return; }
     if (consumeKey('ArrowUp', 'KeyW')) {
       if (titleCursor === soundIdx || titleCursor === langIdx) titleCursor = items.length - 1;
@@ -5345,7 +5345,7 @@
       if (titleCursor < items.length) { items[titleCursor].action(); return; }
       if (titleCursor === soundIdx) { window.audio.toggleMute(); }
       else if (titleCursor === langIdx) { toggleLang(); }
-      else if (titleCursor === logIdx) { patchPage = 0; patchCursor = 2; state = 'changelog'; window.audio.sfxSelect(); return; }
+      else if (titleCursor === logIdx) { patchPage = 0; patchCursor = 1; state = 'changelog'; window.audio.sfxSelect(); return; }
       else if (titleCursor === helpIdx) { tutorialPage = 0; tutorialReturn = 'title'; state = 'tutorial'; window.audio.sfxSelect(); return; }
     }
 
@@ -5358,7 +5358,7 @@
     drawPanel(436, 12, 40, 30, logSel ? PALETTE.BLUE : PALETTE.DARK_NAVY, logSel ? PALETTE.WHITE : PALETTE.ICE_BLUE, PALETTE.BLACK);
     drawPixelText(ctx, GAME_VERSION, 456, 17, 1, PALETTE.SWE_GOLD, 'center');
     drawPixelText(ctx, L('LOG', 'INFO'), 456, 29, 1, PALETTE.WHITE, 'center');
-    registerBtn(436, 12, 40, 30, () => { patchPage = 0; patchCursor = 2; state = 'changelog'; window.audio.sfxSelect(); });
+    registerBtn(436, 12, 40, 30, () => { patchPage = 0; patchCursor = 1; state = 'changelog'; window.audio.sfxSelect(); });
 
     // Clickable How-to-Play Tutorial button (below version tag)
     const helpSel = titleCursor === helpIdx;
@@ -6117,7 +6117,7 @@
       registerBtn(6, botY, halfW, 24, () => { state = 'title'; window.audio.sfxClick(); });
 
       drawPanel(10 + halfW, botY, VIEW_W - 16 - halfW, 24, PALETTE.BLUE, PALETTE.WHITE, PALETTE.BLACK);
-      drawPixelText(ctx, L('OLDER >', 'VANEM >'), 10 + halfW + (VIEW_W - 16 - halfW) / 2, botY + 9, 1, PALETTE.WHITE, 'center');
+      drawPixelText(ctx, L('< OLDER', '< VANEM'), 10 + halfW + (VIEW_W - 16 - halfW) / 2, botY + 9, 1, PALETTE.WHITE, 'center');
       registerBtn(10 + halfW, botY, VIEW_W - 16 - halfW, 24, () => { patchPage = (patchPage + 1) % totalPages; window.audio.sfxClick(); });
       return;
     }
@@ -6127,8 +6127,8 @@
     if (consumeKey('ArrowRight', 'KeyD')) { patchCursor = (patchCursor + 1) % 3; window.audio.sfxClick(); }
     if (consumeKey('Enter', 'Space')) {
       if (patchCursor === 0) { state = 'title'; window.audio.sfxClick(); return; }
-      if (patchCursor === 1) { patchPage = (patchPage + totalPages - 1) % totalPages; window.audio.sfxClick(); }
-      else { patchPage = (patchPage + 1) % totalPages; window.audio.sfxClick(); }
+      if (patchCursor === 1) { patchPage = (patchPage + 1) % totalPages; window.audio.sfxClick(); }
+      else { patchPage = (patchPage + totalPages - 1) % totalPages; window.audio.sfxClick(); }
     }
     if (consumeKey('Escape')) { state = 'title'; window.audio.sfxClick(); return; }
 
@@ -6148,12 +6148,12 @@
     registerBtn(12, 232, 118, 28, () => { state = 'title'; window.audio.sfxClick(); });
 
     drawPanel(138, 232, 160, 28, patchCursor === 1 ? PALETTE.BLUE : PALETTE.DARK_NAVY, patchCursor === 1 ? PALETTE.SWE_GOLD : PALETTE.WHITE, PALETTE.BLACK);
-    drawPixelText(ctx, L('< NEWER', '< UUEM'), 218, 242, 1, PALETTE.WHITE, 'center');
-    registerBtn(138, 232, 160, 28, () => { patchCursor = 1; patchPage = (patchPage + totalPages - 1) % totalPages; window.audio.sfxClick(); });
+    drawPixelText(ctx, L('< OLDER', '< VANEM'), 218, 242, 1, PALETTE.WHITE, 'center');
+    registerBtn(138, 232, 160, 28, () => { patchCursor = 1; patchPage = (patchPage + 1) % totalPages; window.audio.sfxClick(); });
 
     drawPanel(306, 232, 162, 28, patchCursor === 2 ? PALETTE.BLUE : PALETTE.DARK_NAVY, patchCursor === 2 ? PALETTE.SWE_GOLD : PALETTE.WHITE, PALETTE.BLACK);
-    drawPixelText(ctx, L('OLDER >', 'VANEM >'), 387, 242, 1, PALETTE.WHITE, 'center');
-    registerBtn(306, 232, 162, 28, () => { patchCursor = 2; patchPage = (patchPage + 1) % totalPages; window.audio.sfxClick(); });
+    drawPixelText(ctx, L('NEWER >', 'UUEM >'), 387, 242, 1, PALETTE.WHITE, 'center');
+    registerBtn(306, 232, 162, 28, () => { patchCursor = 2; patchPage = (patchPage + totalPages - 1) % totalPages; window.audio.sfxClick(); });
   }
 
   // First-Run & On-Demand Interactive Tutorial Screen (spoiler-free, bilingual EN/ET)
