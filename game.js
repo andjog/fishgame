@@ -14,7 +14,7 @@
   const SAVE_KEY = 'kalamang_save_v1';
   const LEGACY_SAVE_KEY = 'laanemeri_baltic_roguelite_v2';
   const RUN_SAVE_KEY = 'kalamang_active_run_v1';
-  const GAME_VERSION = 'V0.6';
+  const GAME_VERSION = 'V0.6.1';
 
   // Safe GA4 Cookieless Event Helper (no-op if offline or blocked by ad blockers)
   function track(eventName, params = {}) {
@@ -27,6 +27,23 @@
 
   // Spoiler-free bilingual Patch Notes (beta versioning, newest first)
   const PATCH_NOTES = [
+    {
+      version: 'V0.6.1',
+      title: 'BOSS GROWTH & SIZE CAP BALANCE',
+      etTitle: 'BOSSI KASVU & SUURUSPIIRI TASAKAAL',
+      items: [
+        'CAPPED WILD FISH GROWTH IN BOSS WAVES',
+        'FEWER DISTRACTION FISH IN BOSS ARENAS',
+        'SEA SIZE CAPS: 76 / 99 / 124 CM',
+        'SMOOTHER HIGH-SIZE GROWTH CURVE'
+      ],
+      etItems: [
+        'PIIRATUD KASV BOSSI ETAPPIDE AJAL',
+        'VÄHEM KÕRVALKALU BOSSI AREENIDEL',
+        'MEREDE SUURUSPIIRID: 76 / 99 / 124 CM',
+        'ÜHTLASEM SUURE KALA KASVUKÕVER'
+      ]
+    },
     {
       version: 'V0.6',
       title: 'ONLINE MULTIPLAYER (2-4P)',
@@ -3160,6 +3177,7 @@
 
     run.routeHistory.push({ stage: stageIdx, nodeIndex: nodeIdx, id: zone.id });
     run.waveProgress = 0;
+    run.bossWaveGrowth = 0;
     run.bossSpawned = false;
     run.bossDefeated = false;
     run.bossSwallowed = false;
@@ -3219,7 +3237,7 @@
       addFloatText(WORLD_W / 2, WORLD_H * 0.48 + 30, bonusMsg, PALETTE.SWE_GOLD);
     }
 
-    const initialCount = 41 + stageIdx * 2;
+    const initialCount = (zone.isBossWave && !isPvP) ? 16 : (41 + stageIdx * 2);
     for (let i = 0; i < initialCount; i++) {
       spawnWildFish(true);
     }
@@ -3376,6 +3394,18 @@
   // Soft-scaled visual/hitbox radius so giant 120cm+ fish stay readable while visibly bigger than smaller bosses
   function getVisualSize(size) {
     return size <= 82 ? size : 82 + (size - 82) * 0.38;
+  }
+
+  // Progressive per-sea size ceiling so players cannot farm past a sea's biological tier and steamroll the next sea!
+  // Keeps rare one-bite boss swallows achievable on maxed growth builds (Sturgeon 75.6, Seal 98.7, Swordfish 121.8).
+  function getSeaSizeCap() {
+    if (getMPMode() === 'pvp') return 115;
+    const loop = (run && run.loopCount) || 0;
+    if (loop >= 1) return Math.min(148, 124 + loop * 12);
+    const lvl = (run && run.levelIndex) || 0;
+    if (lvl === 0) return 76;
+    if (lvl === 1) return 99;
+    return 124;
   }
 
   // Boss can be swallowed in ONE BITE only if player genuinely outgrows it (>= 1.05x boss size)!
@@ -3961,7 +3991,7 @@
             b.hp = 0;
             b.alive = false;
             b.deathReason = L(`${a.name} ATE YOU!`, `${a.name} SÕI SU ÄRA!`);
-            a.size = Math.min(155, a.size + Math.max(4.5, b.size * 0.22));
+            a.size = Math.min(getSeaSizeCap(), a.size + Math.max(4.5, b.size * 0.22));
             a.chompAnim = 1.0;
             a.kills = (a.kills || 0) + 1;
             cam.shake = Math.max(cam.shake, 5.5);
@@ -3975,7 +4005,7 @@
             a.hp = 0;
             a.alive = false;
             a.deathReason = L(`${b.name} ATE YOU!`, `${b.name} SÕI SU ÄRA!`);
-            b.size = Math.min(155, b.size + Math.max(4.5, a.size * 0.22));
+            b.size = Math.min(getSeaSizeCap(), b.size + Math.max(4.5, a.size * 0.22));
             b.chompAnim = 1.0;
             b.kills = (b.kills || 0) + 1;
             cam.shake = Math.max(cam.shake, 5.5);
@@ -3994,7 +4024,7 @@
             def.hp = Math.max(0, def.hp - 1);
             def.invuln = 1.2;
             att.dashTimer = 0;
-            att.size = Math.min(155, att.size + 2.2);
+            att.size = Math.min(getSeaSizeCap(), att.size + 2.2);
             const ang = Math.atan2(def.y - att.y, def.x - att.x);
             def.vx = Math.cos(ang) * 165;
             def.vy = Math.sin(ang) * 165;
@@ -4036,8 +4066,8 @@
       cam.y += (targetCamY - cam.y) * Math.min(1, 7 * dt);
     }
 
-    const targetPop = 41;
-    if (wildFish.length < targetPop && Math.random() < 0.16) {
+    const targetPop = (zone.isBossWave && getMPMode() !== 'pvp') ? 14 : 41;
+    if (wildFish.length < targetPop && Math.random() < (zone.isBossWave ? 0.08 : 0.16)) {
       spawnWildFish(false);
     }
 
@@ -4524,14 +4554,22 @@
             p.eatenCount++;
             run.fishEaten++;
 
+            const seaCap = getSeaSizeCap();
             const growthMult = p.species.massMult
               * (1 + getUpgradeLevel('growthRate') * 0.08)
               * (1 + (run.schooling || 0) * 0.10);
-            const sizeGain = wf.isBoss
-              ? 4.0
-              : (wf.species.xp * 0.043 * growthMult) / Math.max(1, Math.pow(p.size / 13, 0.72));
+            let sizeGain = wf.isBoss
+              ? 2.5
+              : (wf.species.xp * 0.040 * growthMult) / Math.max(1, Math.pow(p.size / 13, 0.76));
+            // Boss-wave anti-farming: wild minions during a boss fight yield 20% growth and cap at +3.0 CM total!
+            if (zone.isBossWave && !wf.isBoss && getMPMode() !== 'pvp') {
+              const bossGrowthCap = 3.0;
+              const remBudget = Math.max(0, bossGrowthCap - (run.bossWaveGrowth || 0));
+              sizeGain = Math.min(sizeGain * 0.20, remBudget);
+              run.bossWaveGrowth = (run.bossWaveGrowth || 0) + sizeGain;
+            }
             const oldTier = Math.floor(p.size / 12);
-            p.size = Math.min(155, p.size + sizeGain);
+            p.size = Math.min(seaCap, p.size + sizeGain);
             const newTier = Math.floor(p.size / 12);
 
             if (p.size > (run.maxSize || 0)) {
@@ -4611,7 +4649,14 @@
                 saveData.discovered[wf.species.id] = true;
                 run.waveProgress += wf.species.xp;
                 run.fishEaten++;
-                p.size = Math.min(155, p.size + (wf.isBoss ? 4.0 : 1.3));
+                const seaCapKill = getSeaSizeCap();
+                let killGain = wf.isBoss ? 2.5 : 1.0;
+                if (zone.isBossWave && !wf.isBoss && getMPMode() !== 'pvp') {
+                  const remBudget = Math.max(0, 3.0 - (run.bossWaveGrowth || 0));
+                  killGain = Math.min(killGain * 0.25, remBudget);
+                  run.bossWaveGrowth = (run.bossWaveGrowth || 0) + killGain;
+                }
+                p.size = Math.min(seaCapKill, p.size + killGain);
                 if (p.size > (run.maxSize || 0)) run.maxSize = p.size;
                 if (p.size > (saveData.bestMass || 0)) saveData.bestMass = Math.round(p.size * 10) / 10;
                 rollAndDropPearls(wf.x, wf.y, wf.species);
@@ -5553,7 +5598,8 @@
 
     if (isMobileUI) {
       const p1 = getLocalPlayer() || { size: 12, hp: 3, maxHp: 3 };
-      drawPixelText(ctx, `${Math.round(p1.size)}CM`, 5, 3, 1, PALETTE.SWE_GOLD);
+      const atCapMob = p1.size >= getSeaSizeCap() - 0.15;
+      drawPixelText(ctx, `${Math.round(p1.size)}CM${atCapMob ? ' MAX' : ''}`, 5, 3, 1, PALETTE.SWE_GOLD);
       const shownHearts = Math.min(6, p1.maxHp);
       for (let h = 0; h < shownHearts; h++) {
         ctx.drawImage(h < p1.hp ? heartFull : heartEmpty, 5 + h * 10, 13);
@@ -5625,7 +5671,8 @@
 
     // Desktop HUD (uses local player in both Solo and Online Multiplayer)
     const p1 = getLocalPlayer() || { species: PLAYABLE_SPECIES[0], skin: FISH_PALETTES[0], size: 12, hp: 3, maxHp: 3 };
-    drawPixelText(ctx, `${fishName(p1.species)} ${Math.round(p1.size)}CM`, 6, 3, 1, p1.skin.badge || PALETTE.WHITE);
+    const atCapDesk = p1.size >= getSeaSizeCap() - 0.15;
+    drawPixelText(ctx, `${fishName(p1.species)} ${Math.round(p1.size)}CM${atCapDesk ? ' MAX' : ''}`, 6, 3, 1, atCapDesk ? PALETTE.SWE_GOLD : (p1.skin.badge || PALETTE.WHITE));
     const shownHearts = Math.min(8, p1.maxHp);
     for (let h = 0; h < shownHearts; h++) {
       ctx.drawImage(h < p1.hp ? heartFull : heartEmpty, 6 + h * 10, 13);
@@ -6137,7 +6184,7 @@
       const barY = VIEW_H - 28;
       const sfxW = 58;
       const langW = 34;
-      const verW = 40;
+      const verW = 44;
       const helpW = 22;
       const statW = VIEW_W - 16 - sfxW - langW - verW - helpW - 16;
       drawPanel(8, barY, statW, 23, PALETTE.ABYSS, PALETTE.BLUE, PALETTE.BLACK);
@@ -6267,17 +6314,17 @@
 
     // Clickable Version Tag & Patch Notes button (top-right)
     const logSel = titleCursor === logIdx;
-    drawPanel(436, 12, 40, 30, logSel ? PALETTE.BLUE : PALETTE.DARK_NAVY, logSel ? PALETTE.WHITE : PALETTE.ICE_BLUE, PALETTE.BLACK);
-    drawPixelText(ctx, GAME_VERSION, 456, 17, 1, PALETTE.SWE_GOLD, 'center');
-    drawPixelText(ctx, L('LOG', 'INFO'), 456, 29, 1, PALETTE.WHITE, 'center');
-    registerBtn(436, 12, 40, 30, () => { patchPage = 0; patchCursor = 1; state = 'changelog'; window.audio.sfxSelect(); });
+    drawPanel(434, 12, 42, 30, logSel ? PALETTE.BLUE : PALETTE.DARK_NAVY, logSel ? PALETTE.WHITE : PALETTE.ICE_BLUE, PALETTE.BLACK);
+    drawPixelText(ctx, GAME_VERSION, 455, 17, 1, PALETTE.SWE_GOLD, 'center');
+    drawPixelText(ctx, L('LOG', 'INFO'), 455, 29, 1, PALETTE.WHITE, 'center');
+    registerBtn(434, 12, 42, 30, () => { patchPage = 0; patchCursor = 1; state = 'changelog'; window.audio.sfxSelect(); });
 
     // Clickable How-to-Play Tutorial button (below version tag)
     const helpSel = titleCursor === helpIdx;
-    drawPanel(436, 48, 40, 30, helpSel ? PALETTE.BLUE : PALETTE.DARK_NAVY, helpSel ? PALETTE.WHITE : PALETTE.SWE_GOLD, PALETTE.BLACK);
-    drawPixelText(ctx, '?', 456, 53, 1, PALETTE.SWE_GOLD, 'center');
-    drawPixelText(ctx, L('HELP', 'ABI'), 456, 65, 1, PALETTE.WHITE, 'center');
-    registerBtn(436, 48, 40, 30, () => { tutorialPage = 0; tutorialReturn = 'title'; state = 'tutorial'; window.audio.sfxSelect(); });
+    drawPanel(434, 48, 42, 30, helpSel ? PALETTE.BLUE : PALETTE.DARK_NAVY, helpSel ? PALETTE.WHITE : PALETTE.SWE_GOLD, PALETTE.BLACK);
+    drawPixelText(ctx, '?', 455, 53, 1, PALETTE.SWE_GOLD, 'center');
+    drawPixelText(ctx, L('HELP', 'ABI'), 455, 65, 1, PALETTE.WHITE, 'center');
+    registerBtn(434, 48, 42, 30, () => { tutorialPage = 0; tutorialReturn = 'title'; state = 'tutorial'; window.audio.sfxSelect(); });
 
     drawPixelText(ctx, L('FISH GAME', 'KALAMÄNG'), VIEW_W / 2, 20, 3, PALETTE.WHITE, 'center', PALETTE.BLUE);
     drawPixelText(ctx, L('BALTIC SEA -> NORTH SEA -> ATLANTIC OCEAN', 'LÄÄNEMERI -> PÕHJAMERI -> ATLANDI OOKEAN'), VIEW_W / 2, 50, 1, PALETTE.ICE_BLUE, 'center');
